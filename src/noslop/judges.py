@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 from pathlib import Path
 from typing import Protocol
 
@@ -110,6 +111,80 @@ class RubricLLMPromptJudge:
             else:
                 scores.extend(r)
         return scores
+
+
+# ---------------------------------------------------------------- CXY's ad prompt judge (judge/)
+
+
+class AdPromptJudge:
+    """Adapter for the team's ad prompt judge in judge/ (rubric in judge/rubric.md).
+
+    Their judge works on .txt files, so each batch writes p01.txt... plus the brief (including the
+    brief read's banned obvious ideas) to <run>/prompt_judge/batch-N/ and calls `run_judge` unchanged.
+    Its 0-100 weighted score becomes our 0-10 score. Hard-failed prompts and brief fit < 3 are left
+    out (their gates), so they can't be shortlisted. If their judge errors, that batch falls back to
+    RubricLLMPromptJudge so a hidden-brief run never dies here.
+    """
+
+    batch_size = 25  # one LLM call judges a whole batch (and spots near-duplicates within it)
+    # Gemini 2.5 Pro list price, for the spend ledger (their provider doesn't return usage)
+    usd_per_in_tok, usd_per_out_tok = 1.25 / 1e6, 10.0 / 1e6
+
+    async def judge(self, brief: Brief, candidates: list[PromptCandidate], tracer: Tracer) -> list[PromptScore]:
+        import sys
+
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from judge import run_judge  # noqa: PLC0415 - repo-root package, imported lazily
+
+        root = tracer.out_path.parent / "prompt_judge"
+        batches = [candidates[i : i + self.batch_size] for i in range(0, len(candidates), self.batch_size)]
+
+        async def one(i: int, batch: list[PromptCandidate]) -> list[PromptScore]:
+            d = root / f"batch-{i + 1}"
+            pdir = d / "prompts"
+            pdir.mkdir(parents=True, exist_ok=True)
+            for c in batch:
+                (pdir / f"{c.id}.txt").write_text(c.prompt, encoding="utf-8")
+            (d / "brief.md").write_text(brief.text, encoding="utf-8")
+            with tracer.step(f"judge-prompts-batch-{i + 1}", model="judge/ (see tool_calls)",
+                             inputs={"judge": "AdPromptJudge", "ids": [c.id for c in batch], "dir": str(d)}) as st:
+                try:
+                    res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out")
+                except Exception as e:
+                    st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
+                    print(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
+                    return await RubricLLMPromptJudge().judge(brief, batch, tracer)
+                jt = json.loads((d / "out" / "judge_trace.json").read_text(encoding="utf-8"))
+                in_chars = len(jt.get("system_prompt", "")) + len(jt.get("user_prompt", ""))
+                out_chars = sum(len(a.get("raw_output") or "") for a in jt.get("attempts", []))
+                est = len(jt.get("attempts", [])) * in_chars / 4 * self.usd_per_in_tok + out_chars / 4 * self.usd_per_out_tok
+                # spend.jsonl tracks fal credit: only count it when the judge actually ran on fal
+                usage = ({"cost": round(est, 4), "estimated": True} if jt.get("provider") == "fal"
+                         else {"cost": 0.0, "billed_by": jt.get("provider"), "est_usd": round(est, 4)})
+                st.tool_call(f"{jt.get('provider')}:{jt.get('model')}",
+                             {"system_prompt": jt.get("system_prompt"), "user_prompt": jt.get("user_prompt")},
+                             {"attempts": jt.get("attempts"), "usage": usage})
+                out, excluded = [], {}
+                for r in res["results"]:
+                    pid = Path(r["file"]).stem
+                    if r["disqualified"] or r["scores"]["brief_fit"] < 3:
+                        excluded[pid] = r["hard_fails"] or [f"brief_fit {r['scores']['brief_fit']} < 3"]
+                        continue
+                    note = " ".join(
+                        [f"+ {s}" for s in r["strengths"][:1]] + [f"- {f}" for f in r["failures"][:1]]
+                        + ([f"Fix: {r['fix']}"] if r["fix"] else [])
+                    )
+                    out.append(PromptScore(prompt_id=pid, score=round(r["weighted"] / 10, 2),
+                                           breakdown={**{k: float(v) for k, v in r["scores"].items()},
+                                                      "weighted_100": float(r["weighted"])},
+                                           notes=note))
+                st.output(scored=len(out), excluded=excluded, top2=res["top2"],
+                          slop_baseline=res["slop_baseline"], no_winner_reason=res["no_winner_reason"])
+                return out
+
+        results = await asyncio.gather(*(one(i, b) for i, b in enumerate(batches)))
+        return [s for r in results for s in r]
 
 
 # ---------------------------------------------------------------- default video judge

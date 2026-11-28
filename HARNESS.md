@@ -68,6 +68,34 @@ ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places
 - To finish an already-rendered clip without re-rendering:
   `uv run noslop-finish briefs/01-ep-133.md outputs/01-ep-133/runs/<id>/videos/p01__minimax-h3.mp4 --run outputs/01-ep-133/runs/<prompts-run-id> --prompt p01`
 
+## How prompts are written (from the prompting research)
+
+- **Brief read (step 1b, cached in `outputs/<brief>/brief_read.json`)**: one LLM call works out what the product physically *does*, the facts we may use, a see-and-say moment, and the **10 obvious ideas the median AI ad would use**. Those ideas are banned in generation and shown to the judge.
+- **Shot spec, not prose**: the LLM fills structured fields:
+  - framing and *one* camera move
+  - subject (short when a product photo is attached)
+  - one action *or* 2-3 timecoded beats
+  - visible consequence
+  - 3-5 context elements
+  - light source and 3-5 named colours
+  - labelled audio (`SFX:`, `Ambient:`, `No music.`)
+  - final frame with negative space
+  - at most one guard phrased positively
+  - when the product is first visible
+- **Rendering the prose**: `assemble_prompt` turns the spec into plain prose in the order the research recommends, and repeats the camera cue last. Clips default to 5 s.
+- **Critic (`src/noslop/critic.py`, free)**: runs the research checklist on every spec before anything is rendered:
+  - hype words
+  - exactly one camera move
+  - prompt length
+  - audio stated, including whether there's music
+  - no more than 2 words of model-rendered text
+  - product visible by 2 s
+  - a visible consequence
+  - too many negatives
+
+  Each broken rule subtracts 0.4 from the judge's score (2.0 at most), and the reasons are written to the trace.
+- **Rubric**: [rubrics/prompt_rubric.md](rubrics/prompt_rubric.md) scores ABCD (attract, brand, connect) plus originality, renderability, specificity and payoff.
+
 ## Freshness across runs
 
 The shortlisted concepts from every run are appended to `outputs/<brief>/concept_history.jsonl`. The 40 most recent are passed to the generator as "do not reuse". `--no-history` turns this off.
@@ -84,8 +112,9 @@ outputs/<brief>/runs/<run_id>/     # prompts.json, prompt_scores.json, shortlist
 
 | Part | Where | Contract |
 |---|---|---|
-| Prompt rubric | `rubrics/prompt_rubric.md` | The default judge scores every bullet 1-10 and averages them. Editing the file changes the rubric. |
-| Prompt judge | `--prompt-judge mymod:MyJudge` | `async judge(brief, candidates, tracer) -> list[PromptScore]`. See `src/noslop/judges.py`. |
+| Prompt judge (default) | `judge/` (Chenxi) via `noslop.judges:AdPromptJudge` | Weighted 0-100 rubric in [judge/rubric.md](judge/rubric.md): slop baseline, hard fails, near-duplicates. The adapter writes prompts as `.txt`, calls `run_judge` unchanged and maps the score to 0-10. Hard fails and brief fit < 3 are dropped. Uses Gemini if `GEMINI_API_KEY` is set, otherwise fal `any-llm`. Output goes to `runs/<id>/prompt_judge/`. If it errors, that batch falls back to the old judge. Standalone: `python -m judge --help`. |
+| Old prompt judge | `--prompt-judge noslop.judges:RubricLLMPromptJudge` | Scores [rubrics/prompt_rubric.md](rubrics/prompt_rubric.md) bullets 1-10 with Claude and averages them. |
+| Any other judge | `--prompt-judge mymod:MyJudge` | `async judge(brief, candidates, tracer) -> list[PromptScore]`. See `src/noslop/judges.py`. |
 | Video judge | `--video-judge mymod:MyJudge` | `async judge(brief, videos, candidates, prompt_scores, tracer) -> list[VideoScore]`. `videos[i].local_path` is the mp4. The default only passes the prompt score through. |
 | Scraper | `insights/_global.md`, `insights/<brief-slug>.md` | Markdown notes injected into prompt generation. See `insights/README.md`. |
 

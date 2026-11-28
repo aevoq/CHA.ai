@@ -13,7 +13,7 @@ def main() -> None:
     load_dotenv()
     # imports after load_dotenv so NOSLOP_LLM_MODEL from .env is honoured
     from . import video
-    from .judges import PromptScoreVideoJudge, RubricLLMPromptJudge, load_plugin
+    from .judges import AdPromptJudge, PromptScoreVideoJudge, load_plugin
     from .pipeline import RunConfig, run
     from .types import load_brief
 
@@ -42,7 +42,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--llm-model", default=None, help="OpenRouter model id via fal, default anthropic/claude-opus-5.5")
     ap.add_argument("--insights", type=Path, action="append", default=[], help="extra insights file(s) from the scraper")
-    ap.add_argument("--prompt-judge", default=None, help="module:Class (default: rubric LLM judge)")
+    ap.add_argument("--prompt-judge", default=None, help="module:Class (default: noslop.judges:AdPromptJudge = team judge in judge/; "
+                         "old one: noslop.judges:RubricLLMPromptJudge)")
     ap.add_argument("--video-judge", default=None, help="module:Class (default: prompt-score passthrough)")
     a = ap.parse_args()
 
@@ -71,7 +72,7 @@ def main() -> None:
         llm_model=a.llm_model,
         extra_insights=a.insights,
     )
-    pj = load_plugin(a.prompt_judge) if a.prompt_judge else RubricLLMPromptJudge()
+    pj = load_plugin(a.prompt_judge) if a.prompt_judge else AdPromptJudge()
     vj = load_plugin(a.video_judge) if a.video_judge else PromptScoreVideoJudge()
 
     async def run_all() -> int:
