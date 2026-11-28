@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import llm
+from .finish import finish
 from .judges import PromptJudge, VideoJudge
 from .product_image import find_product_ref
 from .prompts import generate_prompts, load_concept_history, load_insights, save_concept_history
@@ -37,6 +38,8 @@ class RunConfig:
     product_image: Path | None = None  # override the scraped photo
     refresh_product: bool = False
     use_history: bool = True
+    voiceover: bool = True
+    end_card: bool = True
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
     prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
     insights_dir: Path = REPO_ROOT / "insights"
@@ -53,8 +56,12 @@ def _rel(p: Path) -> str:
 
 
 def _llm_cost(tracer: Tracer) -> float:
+    return _llm_cost_steps(tracer.doc["steps"])
+
+
+def _llm_cost_steps(steps: list[dict]) -> float:
     total = 0.0
-    for s in tracer.doc["steps"]:
+    for s in steps:
         for tc in s.get("tool_calls", []):
             usage = (tc.get("result") or {}).get("usage") or {}
             if isinstance(usage, dict) and isinstance(usage.get("cost"), (int, float)):
@@ -66,11 +73,15 @@ def _record_spend(outputs_dir: Path, run_id: str, slug: str, tracer: Tracer, vid
     """Append to outputs/spend.jsonl so the team can see total fal spend across runs."""
     llm_usd = _llm_cost(tracer)
     row = {"run_id": run_id, "brief": slug, "llm_usd": round(llm_usd, 4), "video_usd_est": round(video_usd, 2)}
-    with (outputs_dir / "spend.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row) + "\n")
+    _append_spend(outputs_dir, row)
     tracer.doc["spend"] = row
     tracer.flush()
     print(f"   spend this run: llm ${llm_usd:.2f} + video ${video_usd:.2f}; total so far ${total_spent(outputs_dir):.2f}")
+
+
+def _append_spend(outputs_dir: Path, row: dict) -> None:
+    with (outputs_dir / "spend.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row) + "\n")
 
 
 def total_spent(outputs_dir: Path) -> float:
@@ -227,15 +238,30 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         key=lambda s: (s.score, -model_rank.get(by_id[s.video_id].model_key, 99)),
     )
     winner = by_id[best.video_id]
+    with tracer.step("select-final", inputs={"video_id": winner.id, "score": best.score}) as st:
+        st.output(prompt=next(c.prompt for c in top if c.id == winner.prompt_id))
+    print(f"5. winner {winner.id} (score {best.score:.2f})")
+
+    # 6. finish: voice-over + end card (falls back to the raw clip on any failure)
+    raw = run_dir / "final_raw.mp4"
+    shutil.copyfile(winner.local_path, raw)
     final = run_dir / "final.mp4"
-    shutil.copyfile(winner.local_path, final)
+    if cfg.voiceover or cfg.end_card:
+        n_steps = len(tracer.doc["steps"])
+        made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
+                            voiceover=cfg.voiceover, end_card=cfg.end_card)
+        if made == raw:
+            shutil.copyfile(raw, final)
+        finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])
+        _append_spend(cfg.outputs_dir, {"run_id": run_id, "brief": brief.slug, "stage": "finish",
+                                        "llm_usd": round(finish_usd, 4), "video_usd_est": 0.0})
+    else:
+        shutil.copyfile(raw, final)
 
     # promote to the canonical submission location outputs/<slug>/{final.mp4,traces.json}
     canonical = brief_dir / "final.mp4"
     shutil.copyfile(final, canonical)
-    with tracer.step("select-final", inputs={"video_id": winner.id, "score": best.score}) as st:
-        st.output(final=_rel(canonical), run_copy=_rel(final), prompt=next(c.prompt for c in top if c.id == winner.prompt_id))
     tracer.finish(_rel(canonical))
     shutil.copyfile(run_dir / "traces.json", brief_dir / "traces.json")
-    print(f"5. winner {winner.id} (score {best.score:.2f}) -> {canonical}")
+    print(f"   final -> {canonical}  (raw clip: {_rel(raw)}); total spend so far ${total_spent(cfg.outputs_dir):.2f}")
     return canonical

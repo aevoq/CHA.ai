@@ -13,6 +13,12 @@ uv run noslop briefs/*.md --skip-video                # prompts + judging only (
 uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 ```
 
+To re-render prompts from an earlier run without paying for new prompts:
+
+```bash
+uv run noslop briefs/01-ep-133.md --from-run outputs/01-ep-133/runs/<id> --prompts p01,p04 -m minimax-h3
+```
+
 All LLM calls go through fal's `openrouter/router` (default `anthropic/claude-opus-5.5`, override with `--llm-model` or `NOSLOP_LLM_MODEL`), so `FAL_KEY` is the only key needed.
 
 Video models (`-m`, preferred first): `minimax-h3`, `wan-3.0`, `kling-v4`, `veo-3.1`, `seedance-2.5`. Add more in `src/noslop/video.py`, including the price.
@@ -45,6 +51,22 @@ Renders then use each model's **reference-to-video** endpoint, at the same price
 - The choice is cached in `outputs/<brief>/product/`. Use `--refresh-product` to re-scrape.
 - If there's no URL, the page is blocked, or the vision model finds no suitable product (e.g. an app), the run falls back to plain text-to-video.
 - `--product-image path.jpg` uses your own photo. `--no-product-ref` turns the step off.
+
+## Finishing: voice-over + end card (step 6)
+
+After the winner is picked, a vision LLM looks at its **last frame** together with the brief and the concept. It decides:
+- a voice-over line of up to 12 words, or none if the clip is stronger with sound alone
+- an ElevenLabs v3 delivery tag such as `[confident]` or `[whispers]`, and a voice
+- the brand name and tagline
+- the calmest area of the frame for the card, and whether the text should be light or dark
+
+ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places the voice-over so it ends just before the clip does, lowers the native audio under it, and fades the card in over the last 2.2 s. If the voice-over is longer than the clip, the last frame is frozen to make room. The card is drawn with Pillow (Helvetica Neue or Avenir Next Bold if present; set `NOSLOP_FONT` to override).
+
+- Cost is about $0.02–0.04 per brief: one vision call plus about 80 characters of TTS. It's logged in `spend.jsonl` with `"stage": "finish"`.
+- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip. If finishing fails for any reason, the raw clip is used.
+- `--no-voiceover` and `--no-endcard` turn off either part.
+- To finish an already-rendered clip without re-rendering:
+  `uv run noslop-finish briefs/01-ep-133.md outputs/01-ep-133/runs/<id>/videos/p01__minimax-h3.mp4 --run outputs/01-ep-133/runs/<prompts-run-id> --prompt p01`
 
 ## Freshness across runs
 

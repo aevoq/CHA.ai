@@ -66,6 +66,11 @@ Plus:
   overlaid in editing later.
 
 Hard rules:
+- The product must DO ITS REAL JOB on screen: its actual function from the brief (e.g. recording a sound and playing it
+  back, brewing, running, transcribing) causes the event. Never a magic remote that controls the world, never a prop.
+- At most ONE moving subject (one person, one animal or one object). No crowds, flocks, swarms, dozens of objects,
+  synchronised groups, or chains of actions - one cause, one effect.
+- Never name or quote text printed on the product (key labels, logos, screen text); describe colours and shapes instead.
 - One continuous 5-8 s shot. No cuts, no multi-scene montages.
 - Never ask the model to render legible text, headlines, prices, UI, slogans or exact logos.
 - No real celebrities or identifiable real people.
@@ -158,7 +163,7 @@ async def generate_prompts(
     tracer: Tracer,
     *,
     n: int = 50,
-    batch_size: int = 10,
+    batch_size: int | None = None,  # default: spread over up to 5 lenses (n=10 -> 5 batches of 2)
     insights: str = "",
     product_description: str = "",
     avoid_concepts: list[str] | None = None,
@@ -182,6 +187,7 @@ async def generate_prompts(
         if avoid_concepts
         else ""
     )
+    batch_size = batch_size or max(1, math.ceil(n / 5))
     n_batches = math.ceil(n / batch_size)
     lenses = rng.sample(LENSES, k=min(n_batches, len(LENSES)))
     while len(lenses) < n_batches:
