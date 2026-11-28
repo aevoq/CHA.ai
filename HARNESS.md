@@ -33,7 +33,13 @@ uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 uv run noslop briefs/hidden-1.md briefs/hidden-2.md -k 1 -m kling-v4 --budget 4
 ```
 
-Speed settings (a full run with revision is about 11 minutes):
+Speed settings. Our fal account runs only **2 requests at a time**, so the harness keeps the number of fal calls low:
+- Storyboards are written in 3 calls, one per ad mode (`NOSLOP_WRITER_BATCHES`), not many small ones.
+- The judge waits in fal's queue rather than failing at the limit.
+- The judge's coaching call is off (`--coach` turns it on). Revision still uses the judge's per-score reasons, failures and fix.
+- Revision is one round with no re-judge.
+
+Earlier settings, still in place:
 - The product scrape and the brief read run at the same time.
 - Storyboards are written in 10 parallel batches of 2.
 - Rendering: shot 1 renders first, then the remaining shots render **in parallel** from its last frame. Shot 2 can still continue seamlessly from shot 1, but later "continue" shots become cuts. `--chain-shots` restores the slower sequential chain.

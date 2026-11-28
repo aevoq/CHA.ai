@@ -53,6 +53,8 @@ def main() -> None:
     ap.add_argument("--finish-all", action="store_true",
                     help="finish every rendered video (outputs/<brief>/final.mp4, final_2.mp4, ...) - use with -k N "
                          "when a brief needs N videos")
+    ap.add_argument("--coach", action="store_true",
+                    help="ask the judge for full improvement plans for the revise step (one more call, ~1 min)")
     ap.add_argument("--rejudge", action="store_true",
                     help="re-judge revisions against their originals and keep the higher (one more judge call)")
     ap.add_argument("--no-revise", action="store_true",
@@ -99,6 +101,7 @@ def main() -> None:
         revise=not a.no_revise,
         finish_all=a.finish_all,
         rejudge=a.rejudge,
+        coach=a.coach,
         chain_shots=a.chain_shots,
         multishot=not a.no_multishot,
         recalibrate=a.recalibrate,

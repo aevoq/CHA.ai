@@ -71,6 +71,22 @@ class FalProvider:
         self.timeout = int(os.environ.get("JUDGE_TIMEOUT", "300"))
 
     def complete(self, system: str, user: str, temperature: float) -> str:
+        try:  # fal's queue waits for a free slot instead of failing with "concurrent requests limit"
+            import fal_client  # noqa: PLC0415 - optional; falls back to plain HTTP below
+        except ImportError:
+            fal_client = None
+        if fal_client is not None:
+            body = {"model": self.model, "system_prompt": system, "prompt": user, "reasoning": True}
+            try:
+                resp = fal_client.subscribe(self.endpoint, arguments=body, client_timeout=self.timeout + 600)
+            except Exception as e:
+                raise ProviderError(f"fal queue error: {e}") from None
+            if resp.get("error"):
+                raise ProviderError(f"fal error: {resp['error']}")
+            out = resp.get("output")
+            if not isinstance(out, str):
+                raise ProviderError(f"Unexpected fal response: {json.dumps(resp)[:2000]}")
+            return out
         url = f"https://fal.run/{self.endpoint}"
         # fal now rejects reasoning=false for reasoning models such as google/gemini-2.5-pro (HTTP 422);
         # the reasoning comes back in a separate field, so `output` is still just the answer

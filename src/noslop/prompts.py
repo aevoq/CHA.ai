@@ -406,7 +406,9 @@ async def generate_prompts(
         if avoid_concepts
         else ""
     )
-    batch_size = batch_size or 2  # small batches finish sooner (writing time grows with output); all run at once
+    # fal runs only a few requests at once per account (ours: 2) and every call has a fixed start-up cost, so a few
+    # bigger batches beat many small ones: one batch per ad mode (comedy / hero / object) by default
+    batch_size = batch_size or max(1, math.ceil(n / int(os.environ.get("NOSLOP_WRITER_BATCHES", "3"))))
     n_batches = math.ceil(n / batch_size)
     # creative direction per batch: the team's researched formats (taste_miner) if present, else our own lenses
     formats = knowledge.load_formats()

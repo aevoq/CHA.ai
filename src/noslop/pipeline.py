@@ -53,6 +53,7 @@ class RunConfig:
     recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
     finish_all: bool = False  # finish every rendered video (final.mp4, final_2.mp4, ...), not just the winner
     rejudge: bool = False  # re-judge revisions against originals (one more judge call, ~1 min)
+    coach: bool = False  # judge's extra improvement-plan call for revise (+~1 min); reasons/failures/fix are always used
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
     music: str | None = "elevenlabs"  # music model (noslop.music.MODELS) or None
     music_file: Path | None = None  # use this track instead of generating one
@@ -258,7 +259,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         if cfg.revise and hasattr(prompt_judge, "coach_top"):
             # the judge's improvement plans feed the revise step; +2 because our shortlist is mode-diverse,
             # so it can pick a storyboard just below the judge's own top k
-            prompt_judge.coach_top = cfg.top_k + 2
+            prompt_judge.coach_top = (cfg.top_k + 2) if cfg.coach else 0
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
         if not scores and candidates:
             # every judge failed (e.g. the network dropped): don't lose the run - rank by the free critic alone
