@@ -58,9 +58,9 @@ STAGE_THOUGHTS = [
     "Reading the brief: what does this thing physically do?",
     "Writing storyboards across comedy, hero and object-only modes",
     "Judging every storyboard against the rubric",
-    "Rendering the shortlist shot by shot",
+    "Rendering the winner (Kling multi-shot: one generation with real cuts)",
     "Comparing renders, picking the winner",
-    "Finishing: voice-over and end card",
+    "Finishing: music (or a sung jingle), voice-over and the logo end card",
     "Final cut locked",
 ]
 
@@ -255,6 +255,8 @@ def on_line(job: dict, raw: str) -> None:
             job["winner"] = m.group(1)
         if m := re.match(r"6\. finished: VO=(.+?) \(", text):
             job["voiceover"] = m.group(1).strip("'\"")
+        elif m := re.match(r"6\. finished: sung jingle (.+?); card=", text):
+            job["voiceover"] = "♪ " + m.group(1).strip("'\"") + " (sung)"
         if m := re.match(r"final -> (\S+)", text):
             p = Path(m.group(1))
             job["final"] = str(p if p.is_absolute() else REPO / p)
@@ -266,6 +268,10 @@ def on_line(job: dict, raw: str) -> None:
         think(job, "final", f"Winner: {m.group(1)} at {m.group(2)}")
     elif m := re.match(r"6\. finished: VO=(.+?) \(", text):
         think(job, "final", f"Voice-over: {m.group(1)}")
+    elif m := re.match(r"6\. finished: sung jingle (.+?); card=(.*)", text):
+        think(job, "final", f"Sung jingle: {m.group(1)} · end card {m.group(2)}")
+    elif m := re.match(r"3b\. (.*)", text):
+        think(job, "judge", m.group(1))
     elif m := re.match(r"4\. render plan: (.*)", text):
         think(job, "render", f"Render plan: {m.group(1)}")
     elif text.startswith("!") or "failed" in text.lower():
@@ -377,7 +383,9 @@ def trace_path(job: dict) -> Path | None:
 def library() -> list[dict]:
     out = []
     for f in sorted(OUTPUTS.glob("*/final.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
-        out.append({"slug": f.parent.name, "path": str(f.relative_to(REPO)), "mtime": f.stat().st_mtime})
+        tr = f.parent / "traces.json"
+        out.append({"slug": f.parent.name, "path": str(f.relative_to(REPO)), "mtime": f.stat().st_mtime,
+                    "trace": str(tr.relative_to(REPO)) if tr.is_file() else None})
     return out
 
 
@@ -450,6 +458,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "index.html")
         if parts == ["logo.svg"]:
             return self._file(WEB / "logo.svg")
+        if parts == ["trace"]:  # trace viewer: /trace?job=<id> or /trace?path=outputs/<brief>/traces.json
+            return self._file(WEB / "trace.html")
         if parts == ["api", "config"]:
             return self._json({"demo": DEMO, "cmd": " ".join(CMD), "stages": STAGES})
         if parts == ["api", "library"]:

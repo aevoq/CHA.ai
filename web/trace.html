@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tesseract trace</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#05070d; --panel:rgba(12,18,32,.82); --line:rgba(120,200,255,.14); --line2:rgba(120,200,255,.28);
+  --text:#e8f4ff; --muted:#8aa0b8; --accent:#5fd4ff; --violet:#7a5cff; --ok:#5effc1; --bad:#ff6b8a; --warn:#ffd36b;
+  --sans:"Avenir Next","Helvetica Neue","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --c-read:#5fd4ff; --c-write:#a98bff; --c-judge:#ffd36b; --c-render:#5effc1; --c-finish:#ff9ad5; --c-other:#8aa0b8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
+body{background:radial-gradient(1200px 700px at 20% 0%,rgba(63,182,255,.08),transparent 60%),var(--bg);min-height:100vh}
+a{color:var(--accent)}
+header{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(5,7,13,.92);backdrop-filter:blur(8px);z-index:5}
+header img{width:30px;height:30px;filter:drop-shadow(0 0 8px rgba(95,212,255,.45))}
+.wordmark{font-weight:600;letter-spacing:.38em;font-size:14px}
+.crumb{color:var(--muted);font-size:13px}
+.badge{font:600 11px var(--mono);letter-spacing:.08em;padding:4px 10px;border-radius:99px;border:1px solid var(--line2);color:var(--accent)}
+.badge.live{color:var(--ok);border-color:rgba(94,255,193,.5);animation:pulse 1.2s infinite}
+.badge.bad{color:var(--bad);border-color:rgba(255,107,138,.5)}
+.badge.stale{color:var(--warn);border-color:rgba(255,211,107,.5)}
+@keyframes pulse{50%{opacity:.45}}
+header .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.btn{font:600 12px var(--mono);letter-spacing:.06em;color:var(--text);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+main{padding:18px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card .k{font:600 10px var(--mono);letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.card .v{font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}
+.card .s{font-size:12px;color:var(--muted);margin-top:2px}
+.note{font-size:12px;color:var(--warn);border:1px solid rgba(255,211,107,.3);border-radius:10px;padding:8px 12px}
+.err{color:var(--bad)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{font:600 11px var(--mono);letter-spacing:.05em;padding:5px 10px;border-radius:99px;border:1px solid var(--line2);color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px}
+.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.chip.on{color:var(--text);border-color:var(--accent)}
+.toolbar input{background:rgba(255,255,255,.04);border:1px solid var(--line2);color:var(--text);border-radius:8px;padding:6px 10px;font:13px var(--sans);min-width:220px}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);gap:16px;align-items:start}
+@media (max-width:1100px){.split{grid-template-columns:1fr}}
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 0;overflow:hidden}
+.axis{position:relative;height:22px;margin-left:var(--lab);border-bottom:1px solid var(--line);font:10px var(--mono);color:var(--muted)}
+.axis span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
+.row{display:grid;grid-template-columns:var(--lab) 1fr;align-items:center;height:26px;cursor:pointer;border-left:3px solid transparent}
+.row:hover{background:rgba(95,212,255,.05)}
+.row.sel{background:rgba(95,212,255,.10);border-left-color:var(--accent)}
+.row .lab{padding:0 10px 0 12px;font:12px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.row .lab small{color:var(--muted)}
+.track{position:relative;height:100%;margin-right:14px}
+.grid{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.bar{position:absolute;top:6px;height:14px;border-radius:4px;min-width:2px;opacity:.9}
+.bar.err{outline:1px solid var(--bad);background-image:repeating-linear-gradient(45deg,rgba(255,107,138,.55) 0 4px,transparent 4px 8px)!important}
+.bar.run{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,transparent 6px 12px);animation:slide 1s linear infinite;background-size:17px 17px}
+@keyframes slide{to{background-position:17px 0}}
+.bar .t{position:absolute;left:100%;margin-left:6px;top:-1px;font:10px var(--mono);color:var(--muted);white-space:nowrap}
+.empty{color:var(--muted);padding:16px}
+.detail{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
+.detail h2{margin:0 0 4px;font-size:16px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;font:12px var(--mono);color:var(--muted);margin-bottom:10px}
+.meta b{color:var(--text);font-weight:500}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+summary .n{color:var(--muted);font-weight:400}
+pre{margin:8px 0 4px;padding:10px 12px;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;color:#cfe6ff}
+.call{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;background:rgba(255,255,255,.02)}
+.call .h{display:flex;gap:10px;align-items:center;font:12px var(--mono)}
+.call .h b{color:var(--text)}
+.call .h .c{margin-left:auto;color:var(--ok)}
+.lbl{font:600 10px var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-top:8px}
+.video{max-width:100%;max-height:360px;border-radius:10px;border:1px solid var(--line2);background:#000;display:block;margin-top:8px}
+.cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 18px;font:12px var(--mono);margin-top:8px}
+.cfg span{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <a href="/"><img src="/logo.svg" alt=""></a>
+  <span class="wordmark">TRACE</span>
+  <span class="crumb" id="crumb">loading…</span>
+  <span class="badge" id="badge">…</span>
+  <div class="right">
+    <span class="crumb" id="updated"></span>
+    <a class="btn" id="raw" target="_blank">RAW JSON</a>
+    <a class="btn" href="/">← APP</a>
+  </div>
+</header>
+<main>
+  <div id="msg"></div>
+  <div class="cards" id="cards"></div>
+  <details class="card" id="cfgWrap"><summary>Run config</summary><div class="cfg" id="cfg"></div></details>
+  <div class="toolbar" id="toolbar"></div>
+  <div class="split">
+    <div class="tl" id="tl"><div class="empty">Waiting for the first step…</div></div>
+    <div class="detail" id="detail"><div class="empty">Click a step to see its exact prompt, model calls, inputs, outputs and cost.</div></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const params = new URLSearchParams(location.search);
+const SRC = params.get('job') ? `/api/jobs/${encodeURIComponent(params.get('job'))}/trace`
+          : params.get('path') ? `/api/file?path=${encodeURIComponent(params.get('path'))}` : null;
+const JOB = params.get('job');
+$('raw').href = SRC || '#';
+
+const PHASES = [
+  ['read', 'Read', /^(product-reference|load-insights|brief-read|reuse-prompts)/],
+  ['write', 'Write', /^generate-prompts/],
+  ['judge', 'Judge', /^(judge-prompts|judge-fallback|rejudge|critic|shortlist|revise)/],
+  ['render', 'Render', /^(cost-gate|render-|stitch-)/],
+  ['finish', 'Finish', /^(judge-videos|select-final|finish)/],
+];
+const phaseOf = name => (PHASES.find(p => p[2].test(name)) || ['other'])[0];
+const active = new Set(PHASES.map(p => p[0]).concat('other'));
+let doc = null, selected = params.get('step'), query = '', lastText = '', lastChange = Date.now(), jobStatus = null, timer = null;
+
+const fmtMs = ms => ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s`
+  : `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')} min`;
+const fmtUsd = (v, est) => v == null ? '—' : `${est ? '~' : ''}$${Number(v).toFixed(v < 0.1 && v > 0 ? 3 : 2)}`;
+const nowOffset = () => doc ? Math.max(0, Date.now() - Date.parse(doc.started_at)) : 0;
+
+function toolbar(){
+  const tb = $('toolbar'); tb.innerHTML = '';
+  for (const [k, label] of PHASES.concat([['other', 'Other']])) {
+    const c = el('span', 'chip' + (active.has(k) ? ' on' : '')); const dot = el('i'); dot.style.background = `var(--c-${k})`;
+    c.append(dot, document.createTextNode(label));
+    c.onclick = () => { active.has(k) ? active.delete(k) : active.add(k); toolbar(); render(); };
+    tb.append(c);
+  }
+  const q = el('input'); q.placeholder = 'Filter steps, models, prompts…'; q.value = query;
+  q.oninput = () => { query = q.value.toLowerCase(); render(); }; tb.append(q);
+}
+
+function allSteps(){
+  if (!doc) return [];
+  const done = (doc.steps || []).map(s => ({ ...s, _running: false }));
+  const run = (doc.running || []).map(r => ({ ...r, _running: true, duration_ms: Math.max(0, nowOffset() - (r.start_ms || 0)),
+    inputs: {}, outputs: {}, tool_calls: [] }));
+  return done.concat(run);
+}
+
+function render(){
+  if (!doc) return;
+  const steps = allSteps();
+  const hasStart = steps.some(s => typeof s.start_ms === 'number');
+  const finished = !!doc.finished_at;
+  // badge + crumbs
+  const stalled = !finished && Date.now() - lastChange > 180000;
+  const failed = finished && !doc.output_video;
+  $('badge').textContent = finished ? (failed ? 'ENDED · NO VIDEO' : 'FINISHED') : stalled ? 'NO UPDATES' : 'LIVE';
+  $('badge').className = 'badge ' + (finished ? (failed ? 'bad' : '') : stalled ? 'stale' : 'live');
+  $('crumb').textContent = (doc.brief || '').replace(/^.*\//, '') + (doc.config && doc.config.run_id ? ' · run ' + doc.config.run_id : '');
+  // summary
+  const total = doc.duration_ms ?? (finished ? Date.parse(doc.finished_at) - Date.parse(doc.started_at) : nowOffset());
+  const doneSteps = doc.steps || [];
+  const calls = doneSteps.reduce((n, s) => n + (s.tool_calls || []).length, 0);
+  let cost = 0, est = false, costKnown = doneSteps.some(s => 'cost_usd' in s);
+  for (const s of doneSteps) { cost += s.cost_usd || 0; est = est || !!s.cost_estimated; }
+  const errs = doneSteps.filter(s => (s.outputs || {}).error);
+  const sp = doc.spend;
+  const cards = [
+    ['Duration', fmtMs(total), finished ? 'start → finish' : 'so far'],
+    ['Steps', `${doneSteps.length}${(doc.running || []).length ? ' + ' + doc.running.length + ' running' : ''}`, errs.length ? `${errs.length} with errors` : 'no errors'],
+    ['Model calls', String(calls), 'LLM, judge, video, voice, music'],
+    ['Cost (steps)', costKnown ? fmtUsd(cost, est) : '—', costKnown ? 'sum of per-step costs' : 'trace predates per-step costs'],
+  ];
+  if (sp) cards.push(['Spend ledger', fmtUsd(sp.total_usd ?? ((sp.llm_usd || 0) + (sp.video_usd_est || 0)), true),
+    `LLM ${fmtUsd(sp.llm_usd)} · video ${fmtUsd(sp.video_usd_est)}${sp.finish_usd != null ? ' · finish ' + fmtUsd(sp.finish_usd) : ''}`]);
+  cards.push(['Started', new Date(doc.started_at).toLocaleTimeString(), doc.finished_at ? 'finished ' + new Date(doc.finished_at).toLocaleTimeString() : '']);
+  const cd = $('cards'); cd.innerHTML = '';
+  for (const [k, v, s] of cards) { const c = el('div', 'card'); c.append(el('div', 'k', k), el('div', 'v', v), el('div', 's', s)); cd.append(c); }
+  if (doc.output_video) {
+    const c = el('div', 'card'); c.append(el('div', 'k', 'Output video'));
+    const v = document.createElement('video'); v.className = 'video'; v.controls = true; v.preload = 'metadata';
+    v.src = JOB ? `/api/jobs/${encodeURIComponent(JOB)}/video` : '/api/file?path=' + encodeURIComponent(doc.output_video);
+    c.append(v); c.style.gridColumn = 'span 2'; cd.append(c);
+  }
+  // config
+  const cfg = $('cfg'); cfg.innerHTML = '';
+  for (const [k, v] of Object.entries(doc.config || {})) {
+    const d = el('div'); d.append(el('span', '', k + ': '), document.createTextNode(typeof v === 'object' ? JSON.stringify(v) : String(v))); cfg.append(d);
+  }
+  $('msg').innerHTML = '';
+  if (!hasStart && steps.length) $('msg').append(el('div', 'note', 'This trace was written before step start times were recorded, so it can\'t show when steps ran or what overlapped. Bars show each step\'s exact duration, all from zero, in completion order.'));
+  // timeline
+  const vis = steps.filter(s => active.has(phaseOf(s.name)) && (!query || JSON.stringify([s.name, s.model, s.prompt, s.inputs]).toLowerCase().includes(query)));
+  // new traces: real start times on a real time axis. Old traces: duration bars from zero (no invented timing)
+  const startOf = new Map(steps.map(s => [s.id, hasStart ? (s.start_ms || 0) : 0]));
+  if (hasStart) vis.sort((a, b) => (startOf.get(a.id) - startOf.get(b.id)) || (a.id > b.id ? 1 : -1));
+  const span = hasStart ? Math.max(1000, total, ...steps.map(s => startOf.get(s.id) + (s.duration_ms || 0)))
+                        : Math.max(1000, ...steps.map(s => s.duration_ms || 0));
+  const tl = $('tl'); tl.innerHTML = ''; tl.style.setProperty('--lab', '240px');
+  if (!vis.length) { tl.append(el('div', 'empty', steps.length ? 'No steps match the filter.' : 'Waiting for the first step…')); return; }
+  const axis = el('div', 'axis'); const tick = [5e3, 1e4, 3e4, 6e4, 12e4, 3e5].find(x => span / x <= 10) || 6e5;
+  for (let x = 0; x <= span; x += tick) { const s = el('span', '', (hasStart ? 'T+' : '') + fmtMs(x)); s.style.left = (x / span * 100) + '%'; axis.append(s); }
+  tl.append(axis);
+  for (const s of vis) {
+    const r = el('div', 'row' + (selected === s.id ? ' sel' : ''));
+    const lab = el('div', 'lab'); lab.title = s.name + (s.model ? ' · ' + s.model : '');
+    lab.append(document.createTextNode(s.name + ' '));
+    if (s.cost_usd) lab.append(el('small', '', fmtUsd(s.cost_usd, s.cost_estimated)));
+    const tr = el('div', 'track');
+    for (let x = tick; x < span; x += tick) { const g = el('div', 'grid'); g.style.left = (x / span * 100) + '%'; tr.append(g); }
+    const b = el('div', 'bar' + (s._running ? ' run' : '') + ((s.outputs || {}).error ? ' err' : ''));
+    const st = startOf.get(s.id); b.style.left = (st / span * 100) + '%';
+    b.style.width = Math.max(0.2, (s.duration_ms || 0) / span * 100) + '%';
+    b.style.background = `var(--c-${phaseOf(s.name)})`;
+    const lbl = el('span', 't', (s._running ? 'running ' : '') + fmtMs(s.duration_ms));
+    if ((st + (s.duration_ms || 0)) / span > 0.8) { lbl.style.left = 'auto'; lbl.style.right = '100%'; lbl.style.marginLeft = '0'; lbl.style.marginRight = '6px'; }
+    b.append(lbl);
+    tr.append(b); r.append(lab, tr);
+    r.onclick = () => { selected = s.id; render(); showDetail(s); };
+    tl.append(r);
+  }
+  if (selected) { const s = steps.find(x => x.id === selected); if (s && !s._running && !$('detail').dataset.id) showDetail(s); }
+}
+
+function pretty(v){ return typeof v === 'string' ? v : JSON.stringify(v, null, 2); }
+function block(label, value){
+  const d = el('details'); d.open = true;
+  const sm = el('summary', '', label + ' '); d.append(sm);
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    // long text fields (prompts, outputs) get their own readable block
+    for (const [k, v] of Object.entries(value)) {
+      if (typeof v === 'string' && (v.length > 160 || v.includes('\n'))) { d.append(el('div', 'lbl', k)); d.append(el('pre', '', v)); }
+    }
+    const rest = Object.fromEntries(Object.entries(value).filter(([, v]) => !(typeof v === 'string' && (v.length > 160 || v.includes('\n')))));
+    if (Object.keys(rest).length) d.append(el('pre', '', pretty(rest)));
+  } else d.append(el('pre', '', pretty(value)));
+  return d;
+}
+function showDetail(s){
+  const box = $('detail'); box.innerHTML = ''; box.dataset.id = s.id;
+  box.append(el('h2', '', s.name));
+  const meta = el('div', 'meta');
+  const add = (k, v) => { const sp = el('span', '', k + ' '); sp.append(el('b', '', v)); meta.append(sp); };
+  add('id', s.id); if (s.model) add('model', s.model);
+  add('start', typeof s.start_ms === 'number' ? 'T+' + fmtMs(s.start_ms) : '—'); add('duration', fmtMs(s.duration_ms));
+  if ('cost_usd' in s) add('cost', fmtUsd(s.cost_usd, s.cost_estimated));
+  add('status', s._running ? 'running' : (s.outputs || {}).error ? 'error' : 'ok');
+  box.append(meta);
+  if (s._running) { box.append(el('div', 'empty', 'Still running - details appear when the step finishes.')); return; }
+  if ((s.outputs || {}).error) box.append(el('pre', 'err', s.outputs.error));
+  if (s.prompt) box.append(block('Prompt', s.prompt));
+  if (s.inputs && Object.keys(s.inputs).length) box.append(block('Inputs', s.inputs));
+  const calls = s.tool_calls || [];
+  if (calls.length) {
+    const d = el('details'); d.open = true; const sm = el('summary', '', 'Model / tool calls '); sm.append(el('span', 'n', `(${calls.length})`)); d.append(sm);
+    calls.forEach((c, i) => {
+      const box2 = el('div', 'call'); const h = el('div', 'h');
+      h.append(el('span', '', `#${i + 1}`), el('b', '', c.tool));
+      const u = c.result && typeof c.result === 'object' ? c.result.usage : null;
+      if (u && typeof u.cost === 'number') h.append(el('span', 'c', fmtUsd(u.cost, u.estimated)));
+      box2.append(h);
+      box2.append(block('Arguments', c.arguments || {}));
+      box2.append(block('Result', c.result));
+      d.append(box2);
+    });
+    box.append(d);
+  }
+  if (s.outputs && Object.keys(s.outputs).length) box.append(block('Outputs', s.outputs));
+}
+
+async function load(){
+  if (!SRC) { $('msg').innerHTML = ''; $('msg').append(el('div', 'note', 'No trace given. Open this page from the app, or add ?path=outputs/<brief>/traces.json')); return; }
+  try {
+    const r = await fetch(SRC + (SRC.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (r.status === 404) { $('badge').textContent = 'WAITING'; $('crumb').textContent = 'no trace yet - the run is starting'; return; }
+    const text = await r.text();
+    if (text !== lastText) { lastText = text; lastChange = Date.now(); doc = JSON.parse(text); delete $('detail').dataset.id; }
+    $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+    if (JOB) { try { jobStatus = (await (await fetch('/api/jobs/' + encodeURIComponent(JOB))).json()).status; } catch (e) {} }
+    render();
+  } catch (e) {
+    // a half-written file during a flush: keep the last good copy and try again next tick
+  }
+  const live = doc && !doc.finished_at && (!JOB || jobStatus === 'running' || jobStatus == null);
+  clearTimeout(timer); if (!doc || live) timer = setTimeout(load, 1500);
+  else render();
+}
+toolbar(); load();
+setInterval(() => { if (doc && !doc.finished_at && (doc.running || []).length) render(); }, 1000);  // grow running bars
+</script>
+</body>
+</html>

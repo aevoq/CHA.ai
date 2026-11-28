@@ -350,6 +350,10 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])
         _append_spend(cfg.outputs_dir, {"run_id": run_id, "brief": brief.slug, "stage": "finish",
                                         "llm_usd": round(finish_usd, 4), "video_usd_est": 0.0})
+        sp = tracer.doc.get("spend") or {}
+        sp["finish_usd"] = round(finish_usd, 4)  # music, voice-over and the finishing vision call
+        sp["total_usd"] = round(sp.get("llm_usd", 0) + sp.get("video_usd_est", 0) + finish_usd, 4)
+        tracer.doc["spend"] = sp
     else:
         shutil.copyfile(raw, final)
 

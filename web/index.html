@@ -111,6 +111,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 .lib .item:hover{border-color:var(--accent);transform:translateY(-2px)}
 .lib video{width:100%;aspect-ratio:9/16;object-fit:cover;display:block;pointer-events:none}
 .lib .cap{font-size:12px;color:var(--muted);padding:8px 10px;background:var(--panel)}
+.lib .cap a.tr{color:var(--accent);text-decoration:none}
 .empty{color:var(--muted);font-size:13px}
 /* ---- focus mode: generation takes the whole screen ---- */
 body.focus{overflow:hidden}
@@ -249,7 +250,7 @@ body.focus .hud{display:block}
       <p class="sub" id="progSub">The tesseract is working. Full runs take about 10–15 minutes.</p>
       <ul class="stages" id="stages"></ul>
       <details id="logWrap"><summary>Live log</summary><div class="log" id="log"></div></details>
-      <div class="row"><button class="btn ghost" id="cancel">Cancel</button></div>
+      <div class="row"><button class="btn ghost" id="cancel">Cancel</button><a class="btn ghost" id="liveTrace" target="_blank">Live trace</a></div>
     </div>
 
     <!-- done -->
@@ -260,7 +261,7 @@ body.focus .hud{display:block}
       <div class="versions" id="versions"></div>
       <div class="row">
         <a class="btn ghost" id="dl" download>Download MP4</a>
-        <a class="btn ghost" id="trace" target="_blank">traces.json</a>
+        <a class="btn ghost" id="trace" target="_blank">View trace</a>
         <button class="btn ghost" id="again">New brief</button>
       </div>
       <label for="follow" style="margin-top:20px">Follow-up</label>
@@ -625,7 +626,7 @@ async function start(body, isFollow){
   job = j; if (!isFollow) versions = [];
   versions.push({ id: j.id, label: isFollow ? 'v' + (versions.length + 1) + ' · ' + body.followups[0].slice(0, 28) : 'v1' });
   $('follow').value = '';
-  showRunning(j); listen(j.id);
+  showRunning(j); listen(j.id); $('liveTrace').href = `/trace?job=${encodeURIComponent(j.id)}`;
 }
 
 function showRunning(j){
@@ -726,7 +727,7 @@ async function finish(s){
   $('doneSub').textContent = s.skip_video ? 'Storyboards written and judged (no video rendered). See the trace.'
     : `${s.title}${s.winner ? ' · winning storyboard ' + s.winner : ''}${s.demo ? ' · demo run' : ''}`;
   $('vo').classList.toggle('hidden', !s.voiceover); $('vo').textContent = s.voiceover ? '“' + s.voiceover + '”' : '';
-  $('trace').href = `/api/jobs/${s.id}/trace`; $('trace').classList.toggle('hidden', !s.has_trace);
+  $('trace').href = `/trace?job=${encodeURIComponent(s.id)}`; $('trace').classList.toggle('hidden', !s.has_trace);
   renderVersions();
   $('dl').href = `/api/jobs/${s.id}/video`; $('dl').classList.toggle('hidden', !s.has_video);
   loadLibrary();
@@ -769,7 +770,10 @@ async function loadLibrary(){
   for (const it of items.slice(0, 18)) {
     const d = el('div', 'item'); const v = document.createElement('video');
     v.src = '/api/file?path=' + encodeURIComponent(it.path) + '#t=1'; v.preload = 'metadata'; v.muted = true;
-    d.append(v, el('div', 'cap', it.slug.replace(/-[0-9a-f]{8}$/, '').replace(/^\d+-/, '').replace(/-/g, ' ')));
+    const cap = el('div', 'cap', it.slug.replace(/-[0-9a-f]{8}$/, '').replace(/^\d+-/, '').replace(/-/g, ' '));
+    if (it.trace) { const a = el('a', 'tr', 'trace'); a.href = '/trace?path=' + encodeURIComponent(it.trace); a.target = '_blank';
+      a.onclick = e => e.stopPropagation(); cap.append(' · ', a); }
+    d.append(v, cap);
     d.onclick = () => { showVideo('/api/file?path=' + encodeURIComponent(it.path)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     lib.append(d);
   }

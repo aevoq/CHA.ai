@@ -25,6 +25,13 @@ TESSERACT_DEMO=1 python3 web/server.py
 - **While generating:** the tesseract spins up and its 8 cubes split apart and lock back together. Each pipeline stage is ticked off live, with the full log available.
 - **Final cut:** the video bursts out of the tesseract. You get a download, `traces.json`, and the voice-over line.
 - **Follow-ups:** type or click a direction ("Make it funnier", "Show the product in the first second"). It re-runs the pipeline with the previous winning concept and your direction added to the brief. Each version is kept, so you can switch between v1, v2 and so on.
+- **Trace viewer** (`/trace`): the run's `traces.json`, live while it runs ("Live trace" during a run, "View trace" when it's done, and a "trace" link on every library item).
+  - Summary: duration, steps, model calls, cost, the spend ledger and the output video.
+  - A timeline of every step on a real time axis, so parallel work (writing batches, the product scrape alongside the brief read) shows side by side and running steps grow live.
+  - Click a step for its exact prompt, inputs, every model or tool call with arguments, results, usage and cost, its outputs and any error.
+  - Filters by stage (read, write, judge, render, finish) and a text search.
+  - Traces written before start times were recorded show exact durations only, never invented timings.
+  - Deep links: `/trace?job=<id>`, `/trace?path=outputs/<brief>/traces.json`, `&step=step-12`.
 - **Library:** every `outputs/*/final.mp4`, click to play.
 - **The tesseract itself:** drag to rotate, scroll to rotate through the 4th dimension, double-click to split it into its 8 cubes.
 
