@@ -72,7 +72,9 @@ class FalProvider:
 
     def complete(self, system: str, user: str, temperature: float) -> str:
         url = f"https://fal.run/{self.endpoint}"
-        body = {"model": self.model, "system_prompt": system, "prompt": user}
+        # fal now rejects reasoning=false for reasoning models such as google/gemini-2.5-pro (HTTP 422);
+        # the reasoning comes back in a separate field, so `output` is still just the answer
+        body = {"model": self.model, "system_prompt": system, "prompt": user, "reasoning": True}
         resp = _post_json(url, body, {"Authorization": f"Key {self.api_key}"}, self.timeout)
         if resp.get("error"):
             raise ProviderError(f"fal error: {resp['error']}")
