@@ -24,7 +24,8 @@ SOUND = re.compile(r"\b(sfx|ambient|ambience|music|dialogue|silence|silent|foley
 HUMAN = re.compile(r"\b(person|people|man|men|woman|women|boy|girl|kid|kids|child|children|teen\w*|toddler|baby|"
                    r"he|she|him|her|his|they|someone|crowd|audience|customer|barista|driver|runner|player|athlete|chef|"
                    r"worker|vendor|producer|musician|dj|dancer|student|founder|mum|dad|grandma|grandpa|friend|couple|"
-                   r"hand|hands|finger|fingers|face|faces|arm|arms|foot|feet|leg|legs|silhouette|figure|figures)\b", re.I)
+                   r"hand|hands|finger|fingers|face|faces|arm|arms|foot|feet|leg|legs|silhouette|figure|figures|"
+                   r"sock|socks|glove|gloves|sleeve|sleeves|wearing|worn|wears)\b", re.I)
 
 
 def has_humans(c) -> bool:
