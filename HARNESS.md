@@ -87,20 +87,18 @@ After the winner is picked, a vision LLM looks at its **last frame** together wi
 
 These run at the same time:
 - ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line.
-- A music model makes one instrumental bed from the storyboard's `music_brief`, with accents at the cuts:
-  - `--music lyria` (Lyria 2, about $0.10, the default)
-  - `--music cassette` (about $0.02)
-  - `--music elevenlabs` (about $0.60)
-  - `--music none`
-
-  If music fails, the ad is finished without it.
+- **Music** (`src/noslop/music.py`):
+  - **Direction:** a model call acting as the ad's music supervisor picks the track a top agency would license for this brand: genre, tempo, key, instruments and a style for each section. It bans cheesy, comedic music that imitates the action, and stock-corporate music. The tempo is chosen so the cuts land on downbeats. For the Nike storm ad it chose "cinematic drill / hybrid hip-hop with brass stabs, 143 BPM": held back while he's stuck, a drop to silence on the turn, full double-time on the payoff, and a brass hit on the card.
+  - **Render:** ElevenLabs Music (`--music elevenlabs`, the default, about $0.60) gets a **section plan matched to the edit**: one section per shot plus an end-card outro, each lasting exactly as long as its shot. It falls back to a plain prompt, then to Lyria 2. `--music lyria` (about $0.10) and `--music cassette` (about $0.02) are cheaper.
+  - **Your own track:** `--music-file track.mp3` uses a royalty-free or licensed track instead, starting where the music starts.
+  - `--music none` turns music off. If music fails, the ad is finished without it.
 
 ffmpeg then mixes and edits:
-- **Mix:** native sound effects at full level, with the music bed under them. Both duck under the voice-over. Everything is loudness-normalised to −14 LUFS and fades out over the card.
+- **Mix:** the music sits up front with the native sound effects (music at −17 LUFS before the mix), and both duck under the voice-over. Everything is loudness-normalised to −14 LUFS and fades out over the card.
 - **End card:** the last frame is frozen, blurred and darkened, and held for 1.8 s. The tagline is shown large in bold condensed type in the centre, with a short rule and the brand in spaced capitals under it. Line breaks are balanced, and the type is drawn with Pillow (set `NOSLOP_FONT` to override).
 
 Other details:
-- Cost is about $0.15 per brief, logged in `spend.jsonl`.
+- Cost is about $0.70 per brief with ElevenLabs music (about $0.20 with `--music lyria`), logged in `spend.jsonl`.
 - `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip, and is used if finishing fails.
 - `--no-voiceover` and `--no-endcard` turn those parts off.
 - To re-finish an already-rendered clip:

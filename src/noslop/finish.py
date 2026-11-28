@@ -279,10 +279,10 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
                  f"atempo={tempo:.3f},adelay={int(vo_start * 1000)}:all=1,apad=whole_dur={total:.3f}[a1]")
         mix.append("[a1]")
     if mus_i is not None:
-        # a bed, not a song: well under the SFX, lower again under the VO, up a little on the end card
-        f.append(f"[{mus_i}:a]aresample=44100,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,loudnorm=I=-21:TP=-3:LRA=11,"
-                 f"aresample=44100,afade=t=in:d=0.3,apad=whole_dur={total:.3f},"
-                 f"volume=volume='if(gte(t,{card_t:.3f}),1.5,{duck.format(low=0.5)})':eval=frame[am]")
+        # a real music track: up front with the SFX, down under the VO, up a little on the end card
+        f.append(f"[{mus_i}:a]aresample=44100,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,loudnorm=I=-17:TP=-2:LRA=11,"
+                 f"aresample=44100,afade=t=in:d=0.05,apad=whole_dur={total:.3f},"
+                 f"volume=volume='if(gte(t,{card_t:.3f}),1.25,{duck.format(low=0.4)})':eval=frame[am]")
         mix.append("[am]")
     if len(mix) > 1:
         f.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=longest:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,"
@@ -361,9 +361,13 @@ async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
     return length
 
 
-async def _music(model: str, cand: PromptCandidate, seconds: float, dest: Path, st) -> Path | None:
+async def _music(model: str, brief: Brief, cand: PromptCandidate, video_s: float, dest: Path, st,
+                 context: str = "", music_file: Path | None = None) -> Path | None:
     try:
-        return await music_mod.generate(model, cand, seconds, dest, st)
+        if music_file:
+            st.output(music_file=str(music_file))
+            return music_mod.prepare_file(music_file, dest)
+        return await music_mod.generate(model, brief, cand, video_s, HOLD_S, dest, st, context=context)
     except Exception as e:  # music is a nice-to-have: never lose the ad over it
         st.output(music_skipped=f"{type(e).__name__}: {e}")
         say(f"   music failed, continuing without: {type(e).__name__}: {e}")
@@ -371,7 +375,8 @@ async def _music(model: str, cand: PromptCandidate, seconds: float, dest: Path, 
 
 
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
-                 voiceover: bool = True, end_card: bool = True, context: str = "", music: str | None = "lyria") -> Path:
+                 voiceover: bool = True, end_card: bool = True, context: str = "",
+                 music: str | None = "elevenlabs", music_file: Path | None = None) -> Path:
     """Returns the finished video path, or `raw` unchanged if anything fails."""
     with tracer.step("finish", model=f"{VISION} + {TTS}", inputs={"video": str(raw), "prompt_id": cand.id,
                                                                   "voiceover": voiceover, "end_card": end_card,
@@ -385,9 +390,9 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.15", "-i", str(raw), "-frames:v", "1",
                                 str(frame)], check=True, capture_output=True)
                 # music only needs the concept and the length, so it runs alongside the plan + TTS
-                music_task = (asyncio.create_task(_music(music, cand, dur + HOLD_S + 2.0,
-                                                         dest.with_name(dest.stem + "_music.wav"), st))
-                              if music else None)
+                music_task = (asyncio.create_task(_music(music, brief, cand, dur, dest.with_name(dest.stem + "_music.wav"),
+                                                         st, context=context, music_file=music_file))
+                              if music or music_file else None)
                 plan = await plan_finish(brief, cand, frame, dur, st, context=context)
                 st.output(plan=plan.model_dump())
                 vo_path, vo_len = None, 0.0
@@ -403,7 +408,7 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                                  music=music_path)
             st.output(timing=timing, finished=str(dest))
             say(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.tagline!r} / {plan.brand!r}"
-                f"{' + music (' + music + ')' if music and timing.get('music') else ''}")
+                f"{' + music (' + (music_file.name if music_file else music) + ')' if timing.get('music') else ''}")
             return dest
         except Exception as e:
             if music_task and not music_task.done():
