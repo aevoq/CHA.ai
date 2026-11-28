@@ -42,6 +42,8 @@ def main() -> None:
     ap.add_argument("--prompts", default="", help="with --from-run: comma-separated prompt ids to render, e.g. p01,p04")
     ap.add_argument("--no-voiceover", action="store_true", help="finish without a voice-over")
     ap.add_argument("--no-endcard", action="store_true", help="finish without the brand end card")
+    ap.add_argument("--music", default="lyria", choices=["lyria", "cassette", "elevenlabs", "none"],
+                    help="music bed under the finished ad: lyria ~$0.10 (default), cassette ~$0.02, elevenlabs ~$0.60")
     ap.add_argument("--skip-video", action="store_true", help="stop after shortlisting (cheap prompt-stage testing)")
     ap.add_argument("--concurrency", type=int, default=8, help="parallel fal video jobs")
     ap.add_argument("--seed", type=int, default=None)
@@ -71,6 +73,7 @@ def main() -> None:
         use_history=not a.no_history,
         voiceover=not a.no_voiceover,
         end_card=not a.no_endcard,
+        music=None if a.music == "none" else a.music,
         from_run=a.from_run,
         prompt_ids=[x.strip() for x in a.prompts.split(",") if x.strip()],
         budget=a.budget,
@@ -123,6 +126,7 @@ def finish_main() -> None:
     ap.add_argument("-o", "--out", type=Path, default=None, help="default: <video>_finished.mp4")
     ap.add_argument("--no-voiceover", action="store_true")
     ap.add_argument("--no-endcard", action="store_true")
+    ap.add_argument("--music", default="lyria", choices=["lyria", "cassette", "elevenlabs", "none"])
     a = ap.parse_args()
     if not os.environ.get("FAL_KEY"):
         sys.exit("FAL_KEY is not set (put it in .env)")
@@ -138,7 +142,7 @@ def finish_main() -> None:
     br_file = REPO_ROOT / "outputs" / brief.slug / "brief_read.json"
     ctx = as_block(BriefRead.model_validate_json(br_file.read_text())) if br_file.is_file() else ""
     made = asyncio.run(finish(brief, cand, a.video, out, tracer, voiceover=not a.no_voiceover,
-                              end_card=not a.no_endcard, context=ctx))
+                              end_card=not a.no_endcard, context=ctx, music=None if a.music == "none" else a.music))
     tracer.finish(str(made))
     usd = _llm_cost_steps(tracer.doc["steps"])
     _append_spend(REPO_ROOT / "outputs", {"run_id": "finish-only", "brief": brief.slug, "stage": "finish",

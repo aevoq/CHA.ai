@@ -84,6 +84,13 @@ Storyboards (when asked for several shots):
 - Only the LAST shot has a final_frame (with clean negative space for the end card).
 
 Hard rules:
+- HOOK (shot 1): something clearly MOVES in the first second, and the first frame is already a surprise. Never a static
+  product, a slow establishing shot, or an action defined by what does NOT happen ("barely moves", "stays in place").
+  Use motion these models render reliably (running, jumping, splashing, falling, spinning, a fast camera move), not
+  subtle or counter-intuitive physics (cloth ballooning, faces rippling, things moving against the wind).
+- THE TWIST MUST BE ON SCREEN: with the sound off, a viewer must SEE it happen in a shot - a visible choice, reveal or
+  reversal. A motive, backstory or intention that no shot shows is not a twist (e.g. "he runs into the storm on
+  purpose" only works if a shot shows him choosing the storm over shelter). Say which shot in twist_on_screen.
 - RECOGNITION: a viewer must know whose ad this is BEFORE the end card. Apply the brief read's recognition test and
   put its brand codes on screen in the first 2 seconds. If the product could be anyone's, the concept fails.
 - PRODUCT briefs: the product must DO ITS REAL JOB on screen - its actual function causes the event. Never a magic
@@ -116,6 +123,7 @@ Return ONLY a JSON array of {n} objects. Every text field is plain English, one 
   "palette": the ONE palette for every shot: 3-5 named colours,
   "rationale": one sentence on why a viewer would keep watching,
   "twist": the one retellable twist or mechanic, as a viewer would tell a friend in one sentence,
+  "twist_on_screen": "shot N: what the camera shows that makes the twist visible" (an action, never a motive),
 {mode_fields}  "music_brief": "" or the score you'd want under the whole ad (feel, tempo, instruments) - added later, never in shots,
   "shots": [ one object per shot, in order, with:
     "purpose": "hook" | "proof" | "brand" | "payoff",
@@ -378,6 +386,10 @@ async def generate_prompts(
                         continue
                     sb, total = parsed
                     concept = str(item.get("concept", ""))
+                    twist = str(item.get("twist", "")).strip()
+                    tos = str(item.get("twist_on_screen", "")).strip()
+                    if tos:
+                        twist = f"{twist} | on screen: {tos}"
                     plan = item.get("mode_plan") if isinstance(item.get("mode_plan"), dict) else {}
                     plan = {str(k): "; ".join(map(str, v)) if isinstance(v, list) else str(v)
                             for k, v in plan.items() if v not in (None, "", [])}
@@ -387,11 +399,11 @@ async def generate_prompts(
                             id="",  # assigned after gather
                             lens=lens,
                             concept=concept,
-                            prompt=storyboard_text(concept, sb, str(item.get("twist", "")), mkey, plan) if len(sb) > 1
+                            prompt=storyboard_text(concept, sb, twist, mkey, plan) if len(sb) > 1
                             else sb[0]["prompt"],
                             scene=sb[0]["scene"],
                             shots=sb,
-                            twist=str(item.get("twist", "")),
+                            twist=twist,
                             mode=mkey,
                             mode_plan=plan,
                             music_brief=str(item.get("music_brief", "")),

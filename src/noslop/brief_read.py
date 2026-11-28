@@ -125,6 +125,17 @@ def judge_guidance(br: BriefRead | None, research_checks: str = "", mode_guidanc
             parts += ["", "## Brief-specific slop markers (add to the slop baseline)",
                       "- A concept that is one of these, or a close variant, scores originality 1-2:"]
             parts += [f"  - {o}" for o in br.obvious_ideas]
+    parts += ["", "## Lessons from reviewing our own rendered ads (apply to every candidate)",
+              "- Twist on screen: the 'Twist' line is a claim, not proof. Look for the shot that SHOWS it ('on screen: "
+              "shot N'). If the twist is a motive, intention or backstory no shot shows (e.g. 'he does it on purpose' "
+              "with no visible choice), score surprise at most 2 and say so.",
+              "- Hook: if shot 1 has no clear motion in its first second, or its action is defined by something NOT "
+              "happening ('barely moves', 'stays in place'), score ad_strength at most 3 - it renders as a static shot.",
+              "- Hard physics: if the idea depends on cloth billowing, faces deforming, objects defying wind or gravity, "
+              "or anything moving 'almost but not quite', score feasibility at most 2. These are what video models get "
+              "wrong, and a feasibility problem in the hook or the twist sinks the whole ad.",
+              "- Continuity: storyboards whose shots change setting materials (tiles to boards, pier to beach) or "
+              "introduce new elements late invite visible glitches; prefer one consistent location."]
     if research_checks:
         parts += ["", "## Team research: what separates over-performing promo videos",
                   "Use these when scoring originality, surprise and ad_strength (they don't change the weights):",

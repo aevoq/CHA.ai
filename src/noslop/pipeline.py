@@ -45,6 +45,7 @@ class RunConfig:
     use_history: bool = True
     voiceover: bool = True
     end_card: bool = True
+    music: str | None = "lyria"  # music bed model (noslop.music.MODELS) or None
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
     prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
     insights_dir: Path = REPO_ROOT / "insights"
@@ -295,7 +296,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     if cfg.voiceover or cfg.end_card:
         n_steps = len(tracer.doc["steps"])
         made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
-                            voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block)
+                            voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block,
+                            music=cfg.music)
         if made == raw:
             shutil.copyfile(raw, final)
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])

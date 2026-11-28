@@ -21,6 +21,8 @@ MOVES = [("static", "locked-off", "locked off"), ("push-in", "push in"), ("pull 
          ("dolly",), ("tracking",), ("crane",), ("overhead", "top-down"), ("handheld",), ("orbit",), ("zoom",),
          ("tilt",), ("whip",)]  # synonym groups: one group = one move
 SOUND = re.compile(r"\b(sfx|ambient|ambience|music|dialogue|silence|silent|foley)\b|\"", re.I)
+NO_MOTION = re.compile(r"\b(barely (moves?|moving|forward)|nearly (still|in place|motionless)|stays? (still|in place|put)|"
+                       r"motionless|stands? still|not moving|doesn'?t move|does not move|frozen in place)\b", re.I)
 NEGATIVE = re.compile(r"\b(no|not|never|without|avoid)\b", re.I)
 
 
@@ -68,7 +70,13 @@ def check(c: PromptCandidate) -> list[str]:
             issues.append(f"product first visible at {seen:g}s (brand should land by 2s)")
     except ValueError:
         pass
+    hook = shots[0]["scene"]
+    hook_text = " ".join(str(hook.get(k, "")) for k in ("action", "beats", "consequence"))
+    if NO_MOTION.search(hook_text):
+        issues.append("hook (shot 1) is defined by NOT moving - open on clear motion")
     if len(shots) > 1:
+        if c.twist and "on screen:" not in c.twist:
+            issues.append("twist isn't tied to a shot that shows it")
         if len(shots) > 4:
             issues.append(f"{len(shots)} shots (max 4)")
         if not 12 <= c.duration_s <= 18:

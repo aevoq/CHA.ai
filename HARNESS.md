@@ -75,21 +75,34 @@ Renders then use each model's **reference-to-video** endpoint, at the same price
 - If there's no URL, the page is blocked, or the vision model finds no suitable product (e.g. an app), the run falls back to plain text-to-video.
 - `--product-image path.jpg` uses your own photo. `--no-product-ref` turns the step off.
 
-## Finishing: voice-over + end card (step 6)
+## Finishing: voice-over, music bed and end card (step 6)
 
 After the winner is picked, a vision LLM looks at its **last frame** together with the brief and the concept. It decides:
-- a voice-over line of up to 12 words, or none if the clip is stronger with sound alone
-- an ElevenLabs v3 delivery tag such as `[confident]` or `[whispers]`, and a voice
-- the brand name and tagline
-- the calmest area of the frame for the card, and whether the text should be light or dark
+- a voice-over line of up to 12 words, using the storyboard's planned line (`mode_plan.voiceover_line`, or a comedy setup) if it has one
+- an ElevenLabs v3 delivery tag, never whispered, and a voice
+- the brand name
+- a 3–6 word tagline that names something the viewer actually *saw*
 
-ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places the voice-over so it ends just before the clip does, lowers the native audio under it, and fades the card in over the last 2.2 s. If the voice-over is longer than the clip, the last frame is frozen to make room. The card is drawn with Pillow (Helvetica Neue or Avenir Next Bold if present; set `NOSLOP_FONT` to override).
+These run at the same time:
+- ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line.
+- A music model makes one instrumental bed from the storyboard's `music_brief`, with accents at the cuts:
+  - `--music lyria` (Lyria 2, about $0.10, the default)
+  - `--music cassette` (about $0.02)
+  - `--music elevenlabs` (about $0.60)
+  - `--music none`
 
-- Cost is about $0.02–0.04 per brief: one vision call plus about 80 characters of TTS. It's logged in `spend.jsonl` with `"stage": "finish"`.
-- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip. If finishing fails for any reason, the raw clip is used.
-- `--no-voiceover` and `--no-endcard` turn off either part.
-- To finish an already-rendered clip without re-rendering:
-  `uv run noslop-finish briefs/01-ep-133.md outputs/01-ep-133/runs/<id>/videos/p01__minimax-h3.mp4 --run outputs/01-ep-133/runs/<prompts-run-id> --prompt p01`
+  If music fails, the ad is finished without it.
+
+ffmpeg then mixes and edits:
+- **Mix:** native sound effects at full level, with the music bed under them. Both duck under the voice-over. Everything is loudness-normalised to −14 LUFS and fades out over the card.
+- **End card:** the last frame is frozen, blurred and darkened, and held for 1.8 s. The tagline is shown large in bold condensed type in the centre, with a short rule and the brand in spaced capitals under it. Line breaks are balanced, and the type is drawn with Pillow (set `NOSLOP_FONT` to override).
+
+Other details:
+- Cost is about $0.15 per brief, logged in `spend.jsonl`.
+- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip, and is used if finishing fails.
+- `--no-voiceover` and `--no-endcard` turn those parts off.
+- To re-finish an already-rendered clip:
+  `uv run noslop-finish briefs/02-nike.md outputs/02-nike/runs/<id>/final_raw.mp4 --run outputs/02-nike/runs/<id> --prompt p07`
 
 ## How prompts are written (from the prompting research)
 

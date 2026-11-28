@@ -11,6 +11,7 @@ Runs on one video per brief, so it costs cents. Any failure keeps the raw clip.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -23,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pydantic import BaseModel
 
 from .log import say
+from . import music as music_mod
 from . import llm
 from .trace import Tracer
 from .types import Brief, PromptCandidate
@@ -50,7 +52,8 @@ VOICES = {
     "River": "neutral, calm, relaxed",
 }
 POSITIONS = ("top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right")
-CARD_S = 2.2  # end card on screen for the last N seconds
+HOLD_S = 1.8  # end card: the last frame is frozen, blurred and darkened, and held this long after the clip
+CARD_LEAD_S = 0.25  # the blur starts this long before the clip ends, so the move into the card feels intended
 FONT_CANDIDATES = [
     os.environ.get("NOSLOP_FONT", ""),
     "/System/Library/Fonts/HelveticaNeue.ttc",
@@ -92,13 +95,12 @@ Length: {duration:.1f} s. The native soundtrack already has: {audio}{dialogue_no
    The line must be clearly audible over the clip's sound effects: never [whispers], [softly] or anything breathy.
 3. voice: one of {voices}
 4. brand: the brand/product name exactly as it should appear on screen (short).
-5. tagline: max 6 words, or "". It appears under the brand. Must not repeat the voiceover verbatim. Write an ORIGINAL
-   line for this ad: never the brand's existing slogan or a famous campaign line, and nothing from the banned
-   obvious ideas above.
-6. position: where the end card goes - pick the emptiest, calmest area of this frame, one of {positions}.
-7. text_color: "light" or "dark", whichever contrasts with that area of the frame.
+5. tagline: 3-6 words. It is the big line on the end card (the brand sits under it), so it is the last thing
+   viewers read. It must name what the viewer SAW happen in the clip - never claim a choice, motive or result the
+   shots don't show. Must not repeat the voiceover verbatim. Write an ORIGINAL line for this ad: never the brand's
+   existing slogan or a famous campaign line, and nothing from the banned obvious ideas above.
 
-Return ONLY JSON with keys: voiceover, voiceover_spoken, delivery, voice, brand, tagline, position, text_color, reason"""
+Return ONLY JSON with keys: voiceover, voiceover_spoken, delivery, voice, brand, tagline, reason"""
 
 
 MAX_TEMPO = 1.15  # speed up slow reads by at most this much before freezing the last frame
@@ -155,52 +157,71 @@ def _font(size: int, style: str = "Bold") -> ImageFont.FreeTypeFont:
     return ImageFont.load_default(size=size)
 
 
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and draw.textlength(trial, font=font) > max_w:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return lines + ([cur] if cur else [])
+
+
 def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
-    """Transparent full-frame PNG with brand (+ tagline) placed in the requested area."""
+    """Transparent full-frame PNG: the tagline large in bold condensed type, centred, with the brand in spaced
+    capitals under it. It sits over a blurred, darkened freeze of the last frame (done in compose), so it never
+    has to fight the picture or land on a face."""
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    # size from the short side (vertical video!), then shrink until the block fits the frame width
-    side = min(w, h)
-    brand_px, tag_px = int(side * 0.12), int(side * 0.055)
-    max_w = w - 2 * int(side * 0.07)
+    max_w = int(w * 0.84)
+    tagline = plan.tagline.strip()
+    brand = plan.brand.strip().upper()
+    # tagline: as big as fits in at most 3 lines
+    tag_px = int(min(w, h) * (0.13 if h > w else 0.095))
     while True:
-        brand_f, tag_f = _font(max(14, brand_px), "Bold"), _font(max(10, tag_px), "Medium")
-        widest = max(draw.textbbox((0, 0), t, font=f)[2] for t, f in
-                     [(plan.brand, brand_f)] + ([(plan.tagline, tag_f)] if plan.tagline else []))
-        if widest <= max_w or brand_px <= 14:
+        tag_f = _font(tag_px, "Condensed Black")
+        tag_lines = _wrap(draw, tagline, tag_f, max_w) if tagline else []
+        if len(tag_lines) > 1:  # balance the lines: narrowest width that keeps the same line count (no orphans)
+            bw = max_w
+            while bw > max_w * 0.4 and len(_wrap(draw, tagline, tag_f, int(bw * 0.95))) == len(tag_lines):
+                bw = int(bw * 0.95)
+            tag_lines = _wrap(draw, tagline, tag_f, bw)
+        if (len(tag_lines) <= 3 and all(draw.textlength(ln, font=tag_f) <= max_w for ln in tag_lines)) or tag_px <= 18:
             break
-        brand_px, tag_px = int(brand_px * 0.92), int(tag_px * 0.92)
-    fg = (255, 255, 255, 255) if plan.text_color != "dark" else (20, 20, 20, 255)
-    shadow = (0, 0, 0, 140) if plan.text_color != "dark" else (255, 255, 255, 120)
-    lines = [(plan.brand, brand_f)] + ([(plan.tagline, tag_f)] if plan.tagline else [])
-    sizes = [draw.textbbox((0, 0), t, font=f) for t, f in lines]
-    gap = int(h * 0.015)
-    block_w = max(b[2] - b[0] for b in sizes)
-    block_h = sum(b[3] - b[1] for b in sizes) + gap * (len(lines) - 1)
-    m = int(min(w, h) * 0.07)
-    pos = plan.position if plan.position in POSITIONS else "bottom-left"
-    x = m if "left" in pos else w - m - block_w if "right" in pos else (w - block_w) // 2
-    y = m if pos.startswith("top") else h - m - block_h if pos.startswith("bottom") else (h - block_h) // 2
-    align_right, align_center = "right" in pos, not ("left" in pos or "right" in pos)
-    # soft scrim behind the text block so it reads over busy frames
-    scrim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    pad = int(h * 0.05)
-    tone = (0, 0, 0, 110) if plan.text_color != "dark" else (255, 255, 255, 110)
-    ImageDraw.Draw(scrim).rounded_rectangle((x - pad, y - pad, x + block_w + pad, y + block_h + pad), radius=pad, fill=tone)
-    img = Image.alpha_composite(img, scrim.filter(ImageFilter.GaussianBlur(pad * 0.8)))
-    draw = ImageDraw.Draw(img)
-    for (text, f), b in zip(lines, sizes):
-        lw = b[2] - b[0]
-        lx = x + (block_w - lw if align_right else (block_w - lw) // 2 if align_center else 0) - b[0]
-        off = max(1, h // 360)
-        draw.text((lx + off, y - b[1] + off), text, font=f, fill=shadow)
-        draw.text((lx, y - b[1]), text, font=f, fill=fg)
-        y += (b[3] - b[1]) + gap
+        tag_px = int(tag_px * 0.92)
+    brand_px = max(14, int((tag_px if tagline else min(w, h) * 0.16) * 0.64))
+    brand_f = _font(brand_px, "Condensed Bold")
+    track = int(brand_px * 0.28)  # letter-spacing for the brand line
+    brand_w = sum(draw.textlength(ch, font=brand_f) for ch in brand) + track * max(0, len(brand) - 1)
+
+    line_h = int(tag_px * 1.02)
+    rule_gap = int(tag_px * 0.45)
+    asc, desc = tag_f.getmetrics()
+    block_h = (len(tag_lines) * line_h - (line_h - asc - desc) if tag_lines else 0) \
+        + (rule_gap * 2 + sum(brand_f.getmetrics()) if brand else 0)
+    y = (h - block_h) // 2 - int(h * 0.02)
+    white = (255, 255, 255, 255)
+    for ln in tag_lines:
+        lw = draw.textlength(ln, font=tag_f)
+        draw.text(((w - lw) / 2, y), ln, font=tag_f, fill=white)
+        y += line_h
+    if brand:
+        if tag_lines:
+            y += rule_gap - (line_h - asc - desc)
+            rw = max(int(brand_w * 0.6), int(w * 0.12))  # a short rule between line and brand
+            draw.rectangle(((w - rw) // 2, y, (w + rw) // 2, y + max(2, h // 400)), fill=(255, 255, 255, 200))
+            y += rule_gap
+        x = (w - brand_w) / 2
+        for ch in brand:
+            draw.text((x, y), ch, font=brand_f, fill=white)
+            x += draw.textlength(ch, font=brand_f) + track
     img.save(dest)
 
 
 def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest: Path,
-            vo_end_by: float | None = None) -> dict:
+            vo_end_by: float | None = None, music: Path | None = None) -> dict:
     """ffmpeg: optional freeze-extend, card fade-in, VO over ducked native audio."""
     dur, _, _, has_audio = probe(video)
     tempo = min(MAX_TEMPO, max(1.0, vo_len / vo_target_s(dur))) if vo else 1.0
@@ -210,9 +231,10 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     vo_start = max(0.5, min(max(hook_end, dur - vo_len - 0.4), dur + max_freeze - vo_len - 0.4)) if vo else 0.0
     if vo and vo_end_by is not None:  # the clip has its own dialogue later: finish the VO before it starts
         vo_start = max(0.3, min(vo_start, vo_end_by - vo_len - 0.2))
-    total = max(dur, vo_start + vo_len + 0.4) if vo else dur
+    body = max(dur, vo_start + vo_len + 0.4) if vo else dur  # the clip (+ a short freeze if the VO runs long)
+    total = body + (HOLD_S if card else 0.0)
     pad = max(0.0, total - dur)
-    card_t = max(0.0, total - CARD_S)
+    card_t = max(0.0, body - CARD_LEAD_S)
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(video)]
     idx = 1
@@ -223,6 +245,10 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     if vo:
         cmd += ["-i", str(vo)]
         vo_i, idx = idx, idx + 1
+    mus_i = None
+    if music:
+        cmd += ["-i", str(music)]
+        mus_i, idx = idx, idx + 1
     if not has_audio:
         cmd += ["-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
         native = f"[{idx}:a]"
@@ -232,21 +258,37 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
 
     f = [f"[0:v]tpad=stop_mode=clone:stop_duration={pad:.3f},format=yuv420p[v0]"]
     if card_i is not None:
-        f.append(f"[{card_i}:v]format=rgba,fade=t=in:st={card_t:.3f}:d=0.35:alpha=1[c]")
-        f.append(f"[v0][c]overlay=0:0:enable='gte(t,{card_t:.3f})'[v]")
+        # end card: blur + darken the (frozen) last frame, then the type fades in on top
+        f.append("[v0]split=2[vb][vx]")
+        f.append(f"[vx]boxblur=luma_radius=24:luma_power=2:chroma_radius=12,lutyuv=y=val*0.32,eq=saturation=0.6,"
+                 f"format=rgba,fade=t=in:st={card_t:.3f}:d=0.45:alpha=1[vd]")
+        f.append(f"[vb][vd]overlay=0:0:enable='gte(t,{card_t:.3f})',format=yuv420p[v1]")
+        f.append(f"[{card_i}:v]format=rgba,fade=t=in:st={card_t + 0.2:.3f}:d=0.4:alpha=1[c]")
+        f.append(f"[v1][c]overlay=0:0:enable='gte(t,{card_t:.3f})'[v]")
     else:
         f.append("[v0]null[v]")
+    # audio: native SFX (+ VO on top, + music bed underneath); native and music duck while the VO speaks
+    s0, e0 = (vo_start - 0.15, vo_start + vo_len + 0.15) if vo_i is not None else (-1.0, -1.0)
+    duck = f"if(between(t,{s0:.3f},{e0:.3f}),{{low}},1)"
+    f.append(f"{native}aresample=44100,apad=whole_dur={total:.3f},"
+             f"volume=volume='{duck.format(low=0.22)}':eval=frame[a0]")
+    mix = ["[a0]"]
     if vo_i is not None:
-        s, e = vo_start - 0.15, vo_start + vo_len + 0.15
-        f.append(f"{native}aresample=44100,apad=whole_dur={total:.3f},"
-                 f"volume=volume='if(between(t,{s:.3f},{e:.3f}),0.22,1)':eval=frame[a0]")
         # TTS comes back mono and at whatever level the voice/delivery gives: make it stereo and broadcast-loud
         f.append(f"[{vo_i}:a]aresample=44100,pan=stereo|c0=c0|c1=c0,loudnorm=I=-16:TP=-1.5:LRA=7,aresample=44100,"
                  f"atempo={tempo:.3f},adelay={int(vo_start * 1000)}:all=1,apad=whole_dur={total:.3f}[a1]")
-        f.append("[a0][a1]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,"
-                 "aresample=44100,alimiter=limit=0.95[a]")
+        mix.append("[a1]")
+    if mus_i is not None:
+        # a bed, not a song: well under the SFX, lower again under the VO, up a little on the end card
+        f.append(f"[{mus_i}:a]aresample=44100,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,loudnorm=I=-21:TP=-3:LRA=11,"
+                 f"aresample=44100,afade=t=in:d=0.3,apad=whole_dur={total:.3f},"
+                 f"volume=volume='if(gte(t,{card_t:.3f}),1.5,{duck.format(low=0.5)})':eval=frame[am]")
+        mix.append("[am]")
+    if len(mix) > 1:
+        f.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=longest:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,"
+                 f"aresample=44100,alimiter=limit=0.95,afade=t=out:st={max(0.0, total - 1.0):.3f}:d=1.0[a]")
     else:
-        f.append(f"{native}aresample=44100,apad=whole_dur={total:.3f}[a]")
+        f.append(f"[a0]afade=t=out:st={max(0.0, total - 1.0):.3f}:d=1.0[a]")
 
     cmd += ["-filter_complex", ";".join(f), "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
             "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
@@ -254,7 +296,7 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return {"duration_in": round(dur, 3), "duration_out": round(total, 3), "freeze_pad_s": round(pad, 3),
             "vo_start_s": round(vo_start, 3), "vo_tempo": round(tempo, 3), "vo_end_by_s": vo_end_by,
-            "card_from_s": round(card_t, 3)}
+            "card_from_s": round(card_t, 3), "music": bool(music)}
 
 
 def planned_vo_note(cand: PromptCandidate) -> str:
@@ -281,7 +323,7 @@ async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, dur
         dialogue_note=(f"\nThe last shot has its own spoken punchline from about {dialogue_start(cand, duration):.0f} s - "
                        f"the voice-over will play BEFORE it, so it must not repeat or step on that line."
                        if dialogue_start(cand, duration) is not None else ""), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
-        voices=", ".join(f"{k} ({v})" for k, v in VOICES.items()), positions=", ".join(POSITIONS),
+        voices=", ".join(f"{k} ({v})" for k, v in VOICES.items()),
         plan_note=planned_vo_note(cand),
     )
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": [frame_url], "reasoning": True, "max_tokens": 4000}
@@ -319,11 +361,22 @@ async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
     return length
 
 
+async def _music(model: str, cand: PromptCandidate, seconds: float, dest: Path, st) -> Path | None:
+    try:
+        return await music_mod.generate(model, cand, seconds, dest, st)
+    except Exception as e:  # music is a nice-to-have: never lose the ad over it
+        st.output(music_skipped=f"{type(e).__name__}: {e}")
+        say(f"   music failed, continuing without: {type(e).__name__}: {e}")
+        return None
+
+
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
-                 voiceover: bool = True, end_card: bool = True, context: str = "") -> Path:
+                 voiceover: bool = True, end_card: bool = True, context: str = "", music: str | None = "lyria") -> Path:
     """Returns the finished video path, or `raw` unchanged if anything fails."""
     with tracer.step("finish", model=f"{VISION} + {TTS}", inputs={"video": str(raw), "prompt_id": cand.id,
-                                                                  "voiceover": voiceover, "end_card": end_card}) as st:
+                                                                  "voiceover": voiceover, "end_card": end_card,
+                                                                  "music": music}) as st:
+        music_task = None
         try:
             dur, w, h, _ = probe(raw)
             with tempfile.TemporaryDirectory() as td:
@@ -331,6 +384,10 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 frame = tdp / "last.png"
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.15", "-i", str(raw), "-frames:v", "1",
                                 str(frame)], check=True, capture_output=True)
+                # music only needs the concept and the length, so it runs alongside the plan + TTS
+                music_task = (asyncio.create_task(_music(music, cand, dur + HOLD_S + 2.0,
+                                                         dest.with_name(dest.stem + "_music.wav"), st))
+                              if music else None)
                 plan = await plan_finish(brief, cand, frame, dur, st, context=context)
                 st.output(plan=plan.model_dump())
                 vo_path, vo_len = None, 0.0
@@ -341,11 +398,16 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 if end_card and plan.brand:
                     card = dest.with_name(dest.stem + "_card.png")
                     render_card(plan, w, h, card)
-                timing = compose(raw, card, vo_path, vo_len, dest, vo_end_by=dialogue_start(cand, dur))
+                music_path = await music_task if music_task else None
+                timing = compose(raw, card, vo_path, vo_len, dest, vo_end_by=dialogue_start(cand, dur),
+                                 music=music_path)
             st.output(timing=timing, finished=str(dest))
-            say(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.brand!r}/{plan.tagline!r} @ {plan.position}")
+            say(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.tagline!r} / {plan.brand!r}"
+                f"{' + music (' + music + ')' if music and timing.get('music') else ''}")
             return dest
         except Exception as e:
+            if music_task and not music_task.done():
+                music_task.cancel()
             if isinstance(e, subprocess.CalledProcessError) and e.stderr:
                 e = RuntimeError(f"{e.cmd[0]} failed: {str(e.stderr)[-600:]}")
             st.output(skipped=f"{type(e).__name__}: {e}")
