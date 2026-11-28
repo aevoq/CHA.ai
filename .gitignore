@@ -16,3 +16,13 @@ build/
 # harness: candidate renders are large; only outputs/<brief>/final.mp4 + traces.json are committed
 outputs/*/runs/*/videos/
 outputs/*/runs/*/final.mp4
+
+# hackathon rules: videos are uploaded on the portal, never committed - only traces.json goes in git
+outputs/**/*.mp4
+outputs/**/*.mov
+outputs/**/*.webm
+outputs/**/*.mp3
+outputs/**/*.wav
+outputs/**/*.png
+outputs/**/*.jpg
+outputs/**/*.webp
