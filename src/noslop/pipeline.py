@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import shutil
@@ -10,12 +11,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from .log import say
 from . import llm
 from . import critic, knowledge
+from .revise import revise_shortlist
 from .brief_read import as_block, judge_guidance, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
-from .product_image import find_product_ref
+from .product_image import find_logo, find_product_ref
 from .prompts import generate_prompts, load_concept_history, load_insights, save_concept_history
 from .trace import Tracer
 from .types import Brief, PromptCandidate, PromptScore
@@ -30,6 +33,7 @@ class RunConfig:
     top_k: int = 3
     shots: int = 3  # shots per storyboard (~5 s each)
     max_per_lens: int = 3
+    batch_timeout_s: float = 150.0  # stop waiting for slow prompt batches after this
     models: list[VideoModel] = field(default_factory=list)
     skip_video: bool = False
     quality: str = "draft"
@@ -43,6 +47,13 @@ class RunConfig:
     use_history: bool = True
     voiceover: bool = True
     end_card: bool = True
+    multishot: bool = True  # models with native multi-shot (Kling) render the storyboard in one call
+    chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
+    recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
+    revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
+    music: str | None = "elevenlabs"  # music model (noslop.music.MODELS) or None
+    music_file: Path | None = None  # use this track instead of generating one
+    vocals: str = "auto"  # sung jingle: auto (music direction decides) | on | off
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
     prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
     insights_dir: Path = REPO_ROOT / "insights"
@@ -79,7 +90,7 @@ def _record_spend(outputs_dir: Path, run_id: str, slug: str, tracer: Tracer, vid
     _append_spend(outputs_dir, row)
     tracer.doc["spend"] = row
     tracer.flush()
-    print(f"   spend this run: llm ${llm_usd:.2f} + video ${video_usd:.2f}; total so far ${total_spent(outputs_dir):.2f}")
+    say(f"   spend this run: llm ${llm_usd:.2f} + video ${video_usd:.2f}; total so far ${total_spent(outputs_dir):.2f}")
 
 
 def _append_spend(outputs_dir: Path, row: dict) -> None:
@@ -100,15 +111,29 @@ def _dump(path: Path, obj) -> None:
 
 
 def shortlist(
-    candidates: list[PromptCandidate], scores: list[PromptScore], top_k: int, max_per_lens: int
+    candidates: list[PromptCandidate], scores: list[PromptScore], top_k: int, max_per_lens: int,
+    mode_margin: float = 1.5,
 ) -> list[PromptCandidate]:
-    """Top-k by score, capped per creative lens so the shortlist stays diverse."""
+    """Top-k by score, kept diverse: first the best storyboard of each ad mode (if it is within `mode_margin` of
+    the overall best), then by score with at most `max_per_lens` per format. The top storyboard is always first."""
     by_id = {s.prompt_id: s for s in scores}
     # ties (common once critic penalties are applied) go to the judge's own score
     ranked = sorted((c for c in candidates if c.id in by_id), reverse=True,
                     key=lambda c: (by_id[c.id].score, by_id[c.id].breakdown.get("weighted_100", 0.0)))
     picked, per_lens = [], Counter()
+    if ranked and top_k > 1:
+        best = by_id[ranked[0].id].score
+        seen_modes = set()
+        for c in ranked:
+            if c.mode and c.mode not in seen_modes and by_id[c.id].score >= best - mode_margin and len(picked) < top_k:
+                seen_modes.add(c.mode)
+                picked.append(c)
+                per_lens[c.lens] += 1
+        if len(picked) >= top_k:
+            return picked
     for c in ranked:
+        if c in picked:
+            continue
         if per_lens[c.lens] < max_per_lens:
             picked.append(c)
             per_lens[c.lens] += 1
@@ -144,15 +169,24 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         "video_judge": type(video_judge).__name__,
     }
     tracer.flush()
-    print(f"run {run_id}  seed={seed}  -> {run_dir}")
+    say(f"run {run_id}  seed={seed}  -> {run_dir}")
 
     # 0. product reference photo from the brief's URL (optional; falls back to text-to-video)
+    # runs alongside the brief read (step 1b) - on a new brief both are uncached and take a minute or two
+    ref_task = asyncio.create_task(find_product_ref(brief, brief_dir / "product", tracer, refresh=cfg.refresh_product,
+                                                    override=cfg.product_image)) if cfg.use_product_ref else None
     ref = None
-    if cfg.use_product_ref:
-        ref = await find_product_ref(brief, brief_dir / "product", tracer, refresh=cfg.refresh_product,
-                                     override=cfg.product_image)
-    tracer.doc["config"]["product_reference"] = ref.source_url if ref else None
-    print(f"0. product reference: {ref.source_url if ref else 'none (text-to-video)'}")
+    ref_done = ref_task is None
+
+    async def product_ref():
+        nonlocal ref, ref_done
+        if not ref_done:
+            ref, ref_done = await ref_task, True
+            tracer.doc["config"]["product_reference"] = (ref.source_url or None) if ref else None
+            tracer.doc["config"]["logo_reference"] = (ref.logo_source_url or None) if ref else None
+            say(f"0. product reference: {(ref.source_url or 'none') if ref else 'none (text-to-video)'}"
+                + (f"; logo reference: {ref.logo_source_url}" if ref and ref.logo_source_url else ""))
+        return ref
 
     br_block = ""
     if cfg.from_run:
@@ -178,58 +212,81 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         for name in ("prompts.json", "prompt_scores.json"):
             shutil.copyfile(src / name, run_dir / name)
         _dump(run_dir / "shortlist.json", top)
-        print(f"1-3. reusing prompts from {_rel(src)}:")
+        say(f"1-3. reusing prompts from {_rel(src)}:")
     else:
         # 1. research insights from the scraper (optional)
         with tracer.step("load-insights", inputs={"dir": str(cfg.insights_dir), "extra": [str(p) for p in cfg.extra_insights]}) as st:
             insights = load_insights(brief, cfg.insights_dir, cfg.extra_insights)
             st.output(chars=len(insights), insights=insights)
-        print(f"1. insights: {len(insights)} chars")
+        say(f"1. insights: {len(insights)} chars")
 
         # 1b. brief read: what the product does + the obvious ideas to ban (cached per brief)
         br = await read_brief(brief, brief_dir / "brief_read.json", tracer,
-                              product_description=ref.description if ref else "",
                               refresh=cfg.refresh_product, model=cfg.llm_model)
+        await product_ref()  # generation needs the product description
         br_block = as_block(br) if br else ""
-        print(f"1b. brief read: {len(br.obvious_ideas) if br else 0} obvious ideas banned")
+        say(f"1b. brief read: {len(br.obvious_ideas) if br else 0} obvious ideas banned")
 
         # 2. generate prompts
         history = load_concept_history(brief_dir) if cfg.use_history else []
         candidates = await generate_prompts(
             brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed), model=cfg.llm_model,
             product_description=ref.description if ref else "", avoid_concepts=history, brief_read_block=br_block,
-            shots=cfg.shots,
+            shots=cfg.shots, batch_timeout_s=cfg.batch_timeout_s,
         )
         _dump(run_dir / "prompts.json", candidates)
-        print(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
+        say(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
 
         # 3. judge prompts + shortlist
         checks = knowledge.critic_checks()
+        modes_g = knowledge.mode_judge_guidance()
         if hasattr(prompt_judge, "extra_guidance"):
             # the team judge takes a guidance file: brief read + research go there; it sees the brief as written
-            prompt_judge.extra_guidance = judge_guidance(br, checks)
+            prompt_judge.extra_guidance = judge_guidance(br, checks, modes_g)
             judge_brief = brief
         else:  # other judges: append the same context to the brief text
             judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
-                                                   + ("\n\n" + checks if checks else "")})
+                                                   + ("\n\n" + checks if checks else "")
+                                                   + ("\n\n" + modes_g if modes_g else "")})
+        if hasattr(prompt_judge, "recalibrate"):
+            prompt_judge.recalibrate = cfg.recalibrate
+        if cfg.revise and hasattr(prompt_judge, "coach_top"):
+            # the judge's improvement plans feed the revise step; +2 because our shortlist is mode-diverse,
+            # so it can pick a storyboard just below the judge's own top k
+            prompt_judge.coach_top = cfg.top_k + 2
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
         scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)
         with tracer.step("shortlist", inputs={"top_k": cfg.top_k, "max_per_lens": cfg.max_per_lens}) as st:
             top = shortlist(candidates, scores, cfg.top_k, cfg.max_per_lens)
             score_by_id = {s.prompt_id: s for s in scores}
-            st.output(shortlist=[{"id": c.id, "score": score_by_id[c.id].score, "lens": c.lens, "concept": c.concept} for c in top])
+            st.output(shortlist=[{"id": c.id, "score": score_by_id[c.id].score, "mode": c.mode, "lens": c.lens, "concept": c.concept} for c in top])
+        say(f"3. judged {len(scores)}; shortlisted {len(top)}:")
+        if cfg.revise and top:
+            # 3b. revise the shortlist from the judge's feedback; keep a revision only if it beats its original
+            for c in top:
+                say(f"   {c.id} {score_by_id[c.id].score:5.2f}  {('[' + c.mode + '] ') if c.mode else ''}{c.concept[:90]}")
+            first_ids = [c.id for c in top]
+            top, scores, rev_report = await revise_shortlist(
+                judge_brief, top, scores, prompt_judge, tracer, brief_read_block=br_block,
+                product_description=ref.description if ref else "", model=cfg.llm_model)
+            score_by_id = {s.prompt_id: s for s in scores}
+            _dump(run_dir / "prompt_scores.json", scores)
+            (run_dir / "revisions.json").write_text(json.dumps(rev_report, indent=2), encoding="utf-8")
+            kept = sum(1 for c in top if c.id not in first_ids)
+            say(f"3b. revised from judge feedback: {kept}/{len(top)} revisions beat their original"
+                + ("" if "skipped" not in rev_report else f" (skipped: {rev_report['skipped']})") + ":")
         _dump(run_dir / "shortlist.json", top)
         save_concept_history(brief_dir, run_id, top)
-        print(f"3. judged {len(scores)}; shortlisted {len(top)}:")
     for c in top:
         sc = score_by_id.get(c.id)
-        print(f"   {c.id} {sc.score if sc else 0:5.2f}  {c.concept[:90]}")
+        say(f"   {c.id} {sc.score if sc else 0:5.2f}  {('[' + c.mode + '] ') if c.mode else ''}{c.concept[:90]}")
 
+    await product_ref()
     # 4. cost gate, then render
     est = estimate_cost(top, cfg.models, cfg.quality)
     per_model = ", ".join(f"{m.key}@{m.tiers[cfg.quality]} ${sum(m.cost(c, cfg.quality) for c in top):.2f}" for m in cfg.models)
-    print(f"4. render plan: {len(top)} prompts x {len(cfg.models)} models = {len(top) * len(cfg.models)} videos, "
+    say(f"4. render plan: {len(top)} prompts x {len(cfg.models)} models = {len(top) * len(cfg.models)} videos, "
           f"est ${est:.2f} ({per_model}); budget ${cfg.budget:.2f}; spent so far ${total_spent(cfg.outputs_dir):.2f}")
     with tracer.step("cost-gate", inputs={"quality": cfg.quality, "budget_usd": cfg.budget}) as st:
         st.output(estimated_video_usd=round(est, 2), allowed=est <= cfg.budget and not cfg.skip_video)
@@ -237,13 +294,15 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         tracer.finish(None)
         _record_spend(cfg.outputs_dir, run_id, brief.slug, tracer, 0.0)
         if cfg.skip_video:
-            print("--skip-video: stopping before rendering")
+            say("--skip-video: stopping before rendering")
             return None
         raise RuntimeError(f"estimated ${est:.2f} exceeds --budget ${cfg.budget:.2f}; lower -k / -m or raise --budget")
 
     videos = await render_all(
         top, cfg.models, run_dir / "videos", tracer, quality=cfg.quality,
-        ref_url=ref.fal_url if ref else None, concurrency=cfg.concurrency,
+        ref_url=(ref.fal_url or None) if ref else None, concurrency=cfg.concurrency,
+        logo_url=(ref.logo_fal_url or None) if ref else None, chain=cfg.chain_shots,
+        multishot=cfg.multishot,
     )
     # only successful renders are billed; record before anything else can fail
     cand_by_id = {c.id: c for c in top}
@@ -268,7 +327,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     winner = by_id[best.video_id]
     with tracer.step("select-final", inputs={"video_id": winner.id, "score": best.score}) as st:
         st.output(prompt=next(c.prompt for c in top if c.id == winner.prompt_id))
-    print(f"5. winner {winner.id} (score {best.score:.2f})")
+    say(f"5. winner {winner.id} (score {best.score:.2f})")
 
     # 6. finish: voice-over + end card (falls back to the raw clip on any failure)
     raw = run_dir / "final_raw.mp4"
@@ -277,7 +336,9 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     if cfg.voiceover or cfg.end_card:
         n_steps = len(tracer.doc["steps"])
         made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
-                            voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block)
+                            voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block,
+                            music=cfg.music, music_file=cfg.music_file, vocals=cfg.vocals,
+                            logo=find_logo(brief_dir / "product") if cfg.use_product_ref else None)
         if made == raw:
             shutil.copyfile(raw, final)
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])
@@ -291,5 +352,5 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     shutil.copyfile(final, canonical)
     tracer.finish(_rel(canonical))
     shutil.copyfile(run_dir / "traces.json", brief_dir / "traces.json")
-    print(f"   final -> {canonical}  (raw clip: {_rel(raw)}); total spend so far ${total_spent(cfg.outputs_dir):.2f}")
+    say(f"   final -> {canonical}  (raw clip: {_rel(raw)}); total spend so far ${total_spent(cfg.outputs_dir):.2f}")
     return canonical

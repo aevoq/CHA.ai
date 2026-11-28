@@ -60,8 +60,8 @@ class Tracer:
         t0 = time.monotonic()
         try:
             yield st
-        except Exception as e:
-            st.data["outputs"]["error"] = f"{type(e).__name__}: {e}"
+        except BaseException as e:  # incl. CancelledError (e.g. a prompt batch dropped at the deadline)
+            st.data["outputs"]["error"] = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
             raise
         finally:
             st.data["duration_ms"] = int((time.monotonic() - t0) * 1000)

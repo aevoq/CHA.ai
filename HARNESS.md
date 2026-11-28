@@ -6,6 +6,11 @@ brief.md ─► product photo + brief read ─► 20 storyboards (3 shots × ~5 
           ─► video judge ─► voice-over + end card ─► final.mp4 + traces.json
 ```
 
+**Kling renders the storyboard in one call (multi-shot, the default).** Kling v4's `multi_prompt` takes a prompt and a length for each shot and returns **one video with real cuts**. That keeps one world (character, location, light), continuous native audio, and needs a single render of about 3–4 minutes.
+- Each shot prompt is limited to 512 characters, so `compact_prompt` drops the least important parts first: the repeated camera cue, the guard, the shared look on later shots, then the final frame and the context.
+- The product photo and logo are passed as references.
+- If the multi-shot call fails, the shots are rendered separately instead. `--no-multishot` forces separate shots.
+
 **Storyboards** (`--shots 3`, the default; `--shots 1` gives single-shot ads):
 - Shot 1 is the hook and uses the product photo as a reference.
 - A **cut** shot uses the product photo *and* the previous shot's last frame as references: new angle, same character, setting and look.
@@ -21,6 +26,20 @@ uv run noslop briefs/01-ep-133.md                     # full run
 uv run noslop briefs/*.md --skip-video                # prompts + judging only (cheap)
 uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 ```
+
+**Hidden briefs (20-minute window):** pass all of them in one command. They run in parallel, and each output line is tagged with its brief.
+
+```bash
+uv run noslop briefs/hidden-1.md briefs/hidden-2.md -k 1 -m kling-v4 --budget 4
+```
+
+Speed settings (a full run with revision is about 11 minutes):
+- The product scrape and the brief read run at the same time.
+- Storyboards are written in 10 parallel batches of 2.
+- Rendering: shot 1 renders first, then the remaining shots render **in parallel** from its last frame. Shot 2 can still continue seamlessly from shot 1, but later "continue" shots become cuts. `--chain-shots` restores the slower sequential chain.
+- The judge's median recalibration is off. It shifts every score toward 70 but rarely changes the ranking, and it costs about 2 minutes. `--recalibrate` turns it back on.
+
+Storyboard batches still running after `--batch-timeout` seconds (default 150) are dropped, but the run always waits for at least half the batches (minimum 3). `--sequential` runs several briefs one after another.
 
 To re-render prompts from an earlier run without paying for new prompts:
 
@@ -53,7 +72,9 @@ Suggested split: about $30 for development renders (use `-k 3`), and keep **$60 
 
 ## Product reference photo (step 0)
 
-The harness fetches the `URL:` in the brief and collects candidate images from the page's meta tags, JSON-LD and `<img>` tags. It drops tiny and banner-shaped images and collapses duplicates. A vision LLM (`openrouter/router/vision`) then picks the cleanest product shot and describes it. That description goes into prompt generation, and the photo is uploaded to fal storage.
+The harness fetches the `URL:` in the brief and collects candidate images from the page's meta tags, JSON-LD, `<img>` tags and any image links inside its scripts. JavaScript-built sites like nike.com only have them there: that change took nike.com from 1 candidate image to 45. It drops tiny and banner-shaped images and collapses duplicates. A vision LLM (`openrouter/router/vision`) then picks the cleanest product shot and describes it. That description goes into prompt generation, and the photo is uploaded to fal storage.
+
+The vision model also picks a clean **logo** image when there is one, such as the Swoosh on black. It is passed as an extra reference so the model draws the real mark instead of inventing one. If an endpoint rejects the extra image, the retry drops it.
 
 Renders then use each model's **reference-to-video** endpoint, at the same price as text-to-video. The photo guides what the product looks like but is *not* forced as the first frame, so every creative angle still works.
 
@@ -61,25 +82,45 @@ Renders then use each model's **reference-to-video** endpoint, at the same price
 - If there's no URL, the page is blocked, or the vision model finds no suitable product (e.g. an app), the run falls back to plain text-to-video.
 - `--product-image path.jpg` uses your own photo. `--no-product-ref` turns the step off.
 
-## Finishing: voice-over + end card (step 6)
+## Finishing: voice-over, music bed and end card (step 6)
 
 After the winner is picked, a vision LLM looks at its **last frame** together with the brief and the concept. It decides:
-- a voice-over line of up to 12 words, or none if the clip is stronger with sound alone
-- an ElevenLabs v3 delivery tag such as `[confident]` or `[whispers]`, and a voice
-- the brand name and tagline
-- the calmest area of the frame for the card, and whether the text should be light or dark
+- a voice-over line of up to 12 words, using the storyboard's planned line (`mode_plan.voiceover_line`, or a comedy setup) if it has one
+- an ElevenLabs v3 delivery tag, never whispered, and a voice
+- the brand name
+- a 3–6 word tagline that names something the viewer actually *saw*
 
-ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places the voice-over so it ends just before the clip does, lowers the native audio under it, and fades the card in over the last 2.2 s. If the voice-over is longer than the clip, the last frame is frozen to make room. The card is drawn with Pillow (Helvetica Neue or Avenir Next Bold if present; set `NOSLOP_FONT` to override).
+These run at the same time:
+- ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line.
+- **Music** (`src/noslop/music.py`):
+  - **Direction:** a model call acting as the ad's music supervisor picks the track a top agency would license for this brand: genre, tempo, key, instruments and a style for each section. It bans cheesy, comedic music that imitates the action, and stock-corporate music. The tempo is chosen so the cuts land on downbeats. For the Nike storm ad it chose "cinematic drill / hybrid hip-hop with brass stabs, 143 BPM": held back while he's stuck, a drop to silence on the turn, full double-time on the payoff, and a brass hit on the card.
+  - **Render:** ElevenLabs Music (`--music elevenlabs`, the default, about $0.60) gets a **section plan matched to the edit**: one section per shot plus an end-card outro, each lasting exactly as long as its shot. It falls back to a plain prompt, then to Lyria 2. `--music lyria` (about $0.10) and `--music cassette` (about $0.02) are cheaper.
+  - **Sung jingle (`--vocals auto|on|off`):** the music direction step can turn the track into a sung brand jingle with an *original* hook lyric built on the end-card tagline. The hook is sung over the payoff and again over the end card, ending on the brand name, and the spoken voice-over is dropped. `auto` lets it choose: yes for brand and emotional ads, never for comedy that depends on a spoken line. If only an instrumental fallback renders, the voice-over is made after all. Nike example: gospel-soul hip-hop with brass, hook "Against the wind, then with it".
+  - **Your own track:** `--music-file track.mp3` uses a royalty-free or licensed track instead, starting where the music starts.
+  - `--music none` turns music off. If music fails, the ad is finished without it.
 
-- Cost is about $0.02–0.04 per brief: one vision call plus about 80 characters of TTS. It's logged in `spend.jsonl` with `"stage": "finish"`.
-- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip. If finishing fails for any reason, the raw clip is used.
-- `--no-voiceover` and `--no-endcard` turn off either part.
-- To finish an already-rendered clip without re-rendering:
-  `uv run noslop-finish briefs/01-ep-133.md outputs/01-ep-133/runs/<id>/videos/p01__minimax-h3.mp4 --run outputs/01-ep-133/runs/<prompts-run-id> --prompt p01`
+ffmpeg then mixes and edits:
+- **Mix:** the music sits up front with the native sound effects (music at −17 LUFS before the mix), and both duck under the voice-over. Everything is loudness-normalised to −14 LUFS and fades out over the card.
+- **End card:** the last frame is frozen, blurred and darkened, and held for 1.8 s. The tagline is shown large in bold condensed type in the centre, with the **brand logo** under it. That's the logo the scraper found (`outputs/<brief>/product/logo.*`), with its plain background removed, cropped, and drawn white if it's a one-colour mark. With no clean logo, the brand name appears in spaced capitals instead. Line breaks are balanced, and the type is drawn with Pillow (set `NOSLOP_FONT` to override).
+
+Other details:
+- Cost is about $0.70 per brief with ElevenLabs music (about $0.20 with `--music lyria`), logged in `spend.jsonl`.
+- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip, and is used if finishing fails.
+- `--no-voiceover` and `--no-endcard` turn those parts off.
+- To re-finish an already-rendered clip:
+  `uv run noslop-finish briefs/02-nike.md outputs/02-nike/runs/<id>/final_raw.mp4 --run outputs/02-nike/runs/<id> --prompt p07`
 
 ## How prompts are written (from the prompting research)
 
 - **Brief read (step 1b, cached in `outputs/<brief>/brief_read.json`)**: one LLM call works out what the product physically *does*, the facts we may use, a see-and-say moment, and the **10 obvious ideas the median AI ad would use**. Those ideas are banned in generation and shown to the judge.
+- **Revise from the judge's feedback (step 3b, `--no-revise` to skip)**:
+  - Chenxi's judge returns a reason behind every criterion score, strengths, failures and a fix. Its coaching pass also gives the top `k+2` scorers an improvement plan: what to keep, priority fixes with example rewrites, a beat plan, and model risks with workarounds.
+  - The writer model revises each shortlisted storyboard from that feedback. It keeps the concept, mode and twist.
+  - Originals and revisions are then judged **together in one call** (same scale, no recalibration), and the critic is applied to both. A revision replaces its original only if it scores higher.
+  - Results go to `revisions.json` and `rejudge/`. The step adds about 3 minutes and $0.50, and it gives up after 210 s and keeps the originals.
+- **Shortlist**: first the best storyboard from each mode, if it scores within 1.5 points of the overall best. Then by score, with at most `--max-per-lens` storyboards from one format. The top storyboard is always included.
+- **Planned voice-over**: storyboards can plan their spoken line (`mode_plan.voiceover_line`, or the comedy setup and button). Finishing uses that line instead of writing a new one, so jokes that depend on a line keep it.
+- **Ad modes (`taste_miner/out/ad_mode.md`, by akxro)**: batches rotate through *comedy*, *hero problem-solver* and *object only*, so every run explores all three. Each batch's format is drawn from the formats its mode suggests, if one is unused and buildable. Each storyboard fills in its mode's template (`mode_plan`, saved in `prompts.json`), and the judge sees a `Mode:` line with its key fields. The shared and per-mode checks go into the judge's per-run guidance file, restated where they assume music or on-screen text, which our pipeline doesn't do.
 - **Shot spec, not prose**: the LLM fills structured fields:
   - framing and *one* camera move
   - subject (short when a product photo is attached)

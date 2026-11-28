@@ -28,6 +28,8 @@ class PromptCandidate(BaseModel):
     # `prompt` above is then the whole storyboard as a timed shot list (what the judge reads)
     shots: list[dict] = []
     twist: str = ""  # the one retellable twist (craft guide)
+    mode: str = ""  # ad mode (taste_miner/out/ad_mode.md): comedy | hero_problem_solver | object_only
+    mode_plan: dict = {}  # the mode's fill-in template, as the generator filled it
     music_brief: str = ""  # desired score under the whole ad (not rendered yet)
     duration_s: int = Field(ge=3, le=30)
     aspect_ratio: str = "16:9"
@@ -38,6 +40,8 @@ class PromptScore(BaseModel):
     prompt_id: str
     score: float  # higher is better; scale is up to the judge
     breakdown: dict[str, float] = {}
+    # judge feedback the reviser can act on: score_reasons, strengths, failures, fix, coaching (improvement plan)
+    feedback: dict = {}
     notes: str = ""
 
 
