@@ -101,7 +101,7 @@ These run at the same time:
 
 ffmpeg then mixes and edits:
 - **Mix:** the music sits up front with the native sound effects (music at −17 LUFS before the mix), and both duck under the voice-over. Everything is loudness-normalised to −14 LUFS and fades out over the card.
-- **End card:** the last frame is frozen, blurred and darkened, and held for 1.8 s. The tagline is shown large in bold condensed type in the centre, with the **brand logo** under it. That's the logo the scraper found (`outputs/<brief>/product/logo.*`), with its plain background removed, cropped, and drawn white if it's a one-colour mark. With no clean logo, the brand name appears in spaced capitals instead. Line breaks are balanced, and the type is drawn with Pillow (set `NOSLOP_FONT` to override).
+- **End card:** the last frame is frozen, blurred and darkened, and held for 1.8 s. The tagline is shown large in bold condensed type in the centre, with the **brand logo** under it. It tries the logo the vision model picked first (`outputs/<brief>/product/logo.*`), then the site's own app icon (`icon.png`, the largest PNG from the web manifest, `apple-touch-icon` or favicons). The logo's plain background is removed, it's cropped, and it's drawn white if it's a one-colour mark. An app icon always gets the brand name in spaced capitals under it; a wide wordmark like the Swoosh stands alone. Long names shrink to fit. With no usable logo, the brand name appears on its own. Line breaks are balanced, and the type is drawn with Pillow (set `NOSLOP_FONT` to override).
 
 Other details:
 - Cost is about $0.70 per brief with ElevenLabs music (about $0.20 with `--music lyria`), logged in `spend.jsonl`.

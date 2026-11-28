@@ -208,10 +208,11 @@ details; "" if index is -1>"}}"""
 async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refresh: bool = False,
                            override: Path | None = None) -> ProductRef | None:
     cache = out_dir / "product.json"
+    icon = await ensure_brand_icon(brief, out_dir)  # for the end card; also on cached briefs
     if cache.is_file() and not refresh and override is None:
         ref = ProductRef.model_validate_json(cache.read_text(encoding="utf-8"))
         with tracer.step("product-reference", inputs={"cached": True}) as st:
-            st.output(**ref.model_dump())
+            st.output(**ref.model_dump(), brand_icon=str(icon) if icon else None)
         return ref
 
     url = brief_url(brief)
@@ -270,10 +271,76 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
             return None
 
 
-def find_logo(product_dir: Path) -> Path | None:
-    """The cached brand logo for a brief (outputs/<brief>/product/logo.*), if the scraper found one."""
-    hits = sorted(Path(product_dir).glob("logo.*")) if Path(product_dir).is_dir() else []
-    return hits[0] if hits else None
+def find_logo(product_dir: Path) -> list[Path]:
+    """End-card logo candidates for a brief, best first: the logo the vision model picked (logo.*), then the site's
+    own app icon (icon.*). The card uses the first one that cuts out cleanly."""
+    d = Path(product_dir)
+    if not d.is_dir():
+        return []
+    return sorted(d.glob("logo.*")) + sorted(d.glob("icon.*"))
+
+
+_LINK = re.compile(r"<link\b[^>]*>", re.I)
+_ATTR = re.compile(r'(\w[\w-]*)\s*=\s*["\']([^"\']*)["\']')
+
+
+async def fetch_brand_icon(client: httpx.AsyncClient, html: str, page_url: str, out_dir: Path) -> Path | None:
+    """The site's own app icon (web-app manifest, apple-touch-icon or PNG favicon), largest first -> icon.png.
+    These are always the brand's own mark, unlike page images (which include customer logo walls)."""
+    links = [dict((k.lower(), v) for k, v in _ATTR.findall(tag)) for tag in _LINK.findall(html)]
+    cands: list[tuple[int, str]] = []
+    for ln in links:
+        rel, href = ln.get("rel", "").lower(), ln.get("href", "")
+        if not href or href.lower().endswith((".svg", ".ico")):
+            continue
+        size = max([int(x) for x in re.findall(r"(\d+)x\d+", ln.get("sizes", ""))] or [0])
+        if "apple-touch-icon" in rel:
+            cands.append((size or 180, urljoin(page_url, href)))
+        elif rel in ("icon", "shortcut icon") and size >= 96:
+            cands.append((size, urljoin(page_url, href)))
+        elif rel == "manifest":
+            try:
+                man = (await client.get(urljoin(page_url, href))).json()
+                for ic in man.get("icons") or []:
+                    src = str(ic.get("src") or "")
+                    if src and not src.lower().endswith((".svg", ".ico")):
+                        sz = max([int(x) for x in re.findall(r"(\d+)x\d+", str(ic.get("sizes", "")))] or [0])
+                        cands.append((sz, urljoin(urljoin(page_url, href), src)))
+            except Exception:
+                pass
+    for _, url in sorted(cands, key=lambda c: -c[0]):
+        try:
+            r = await client.get(url)
+            if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+                continue
+            with Image.open(io.BytesIO(r.content)) as im:
+                if min(im.size) < 96:
+                    continue
+                dest = out_dir / "icon.png"
+                im.convert("RGBA").save(dest)
+                return dest
+        except Exception:
+            continue
+    return None
+
+
+async def ensure_brand_icon(brief: Brief, out_dir: Path) -> Path | None:
+    """Fetch the app icon once per brief (cheap: one page + one image, no LLM)."""
+    existing = sorted(Path(out_dir).glob("icon.*")) if Path(out_dir).is_dir() else []
+    if existing:
+        return existing[0]
+    url = brief_url(brief)
+    if not url:
+        return None
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        async with httpx.AsyncClient(headers=HEADERS, timeout=20, follow_redirects=True) as client:
+            page = await client.get(url)
+            if page.status_code != 200:
+                return None
+            return await fetch_brand_icon(client, page.text, str(page.url), out_dir)
+    except Exception:
+        return None
 
 
 def _ext(data: bytes) -> str:

@@ -175,7 +175,15 @@ def prepare_logo(path: Path | None) -> Image.Image | None:
     if not path or not Path(path).is_file():
         return None
     try:
-        im = Image.open(path).convert("RGB")
+        src = Image.open(path)
+        if src.mode in ("RGBA", "LA", "P") and src.convert("RGBA").getextrema()[3][0] < 250:
+            # transparent corners (rounded app icons): flatten onto the icon's own edge colour, not black
+            rgba = src.convert("RGBA")
+            edge = rgba.getpixel((rgba.width // 2, min(3, rgba.height - 1)))
+            base = Image.new("RGBA", rgba.size, edge[:3] + (255,) if edge[3] > 200 else (255, 255, 255, 255))
+            im = Image.alpha_composite(base, rgba).convert("RGB")
+        else:
+            im = src.convert("RGB")
     except Exception:
         return None
     im.thumbnail((1600, 1600))
@@ -213,7 +221,7 @@ def prepare_logo(path: Path | None) -> Image.Image | None:
     return rgba
 
 
-def render_card(plan: FinishPlan, w: int, h: int, dest: Path, logo: Path | None = None) -> None:
+def render_card(plan: FinishPlan, w: int, h: int, dest: Path, logo: Path | list[Path] | None = None) -> None:
     """Transparent full-frame PNG: the tagline large in bold condensed type, centred, with the brand's logo under it
     (or the brand in spaced capitals when there's no clean logo). It sits over a blurred, darkened freeze of the
     last frame (done in compose), so it never has to fight the picture or land on a face."""
@@ -236,21 +244,36 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path, logo: Path | None 
             break
         tag_px = int(tag_px * 0.92)
     brand_px = max(14, int((tag_px if tagline else min(w, h) * 0.16) * 0.64))
-    brand_f = _font(brand_px, "Condensed Bold")
-    track = int(brand_px * 0.28)  # letter-spacing for the brand line
-    brand_w = sum(draw.textlength(ch, font=brand_f) for ch in brand) + track * max(0, len(brand) - 1)
+    while True:  # spaced capitals: shrink until a long name (e.g. TEENAGE ENGINEERING) fits the width
+        brand_f = _font(brand_px, "Condensed Bold")
+        track = int(brand_px * 0.28)  # letter-spacing for the brand line
+        brand_w = sum(draw.textlength(ch, font=brand_f) for ch in brand) + track * max(0, len(brand) - 1)
+        if brand_w <= max_w or brand_px <= 12:
+            break
+        brand_px = int(brand_px * 0.92)
 
     line_h = int(tag_px * 1.02)
     rule_gap = int(tag_px * 0.45)
     asc, desc = tag_f.getmetrics()
-    mark = prepare_logo(logo)
+    mark, used = None, None
+    for cand in ([logo] if isinstance(logo, (str, Path)) else (logo or [])):
+        mark = prepare_logo(cand)
+        if mark is not None:
+            used = Path(cand)
+            break
+    # an app icon / symbol isn't recognisable on its own: the brand name goes under it. Only a brand mark the
+    # vision model picked as the logo (logo.*, e.g. the Swoosh) that is wide like a wordmark stands alone.
+    name_too = mark is not None and bool(brand) and (used.stem == "icon" or mark.width / max(1, mark.height) < 1.8)
     if mark is not None:  # logo sized by height, capped in width
         lh = int((tag_px if tagline else min(w, h) * 0.16) * 1.15)
         lw = int(mark.width * lh / mark.height)
         if lw > w * 0.42:
             lw, lh = int(w * 0.42), int(mark.height * w * 0.42 / mark.width)
         mark = mark.resize((max(1, lw), max(1, lh)), Image.LANCZOS)
-    brand_block_h = (mark.height if mark is not None else sum(brand_f.getmetrics())) if (brand or mark) else 0
+    if mark is not None and name_too:  # icon + name: a smaller icon so the pair stays balanced
+        mark = mark.resize((max(1, int(mark.width * 0.8)), max(1, int(mark.height * 0.8))), Image.LANCZOS)
+    brand_block_h = ((mark.height + (int(rule_gap * 0.8) + sum(brand_f.getmetrics()) if name_too else 0))
+                     if mark is not None else sum(brand_f.getmetrics())) if (brand or mark) else 0
     block_h = (len(tag_lines) * line_h - (line_h - asc - desc) if tag_lines else 0) \
         + ((rule_gap * 2 if mark is None else int(rule_gap * 1.6)) + brand_block_h if brand_block_h else 0)
     y = (h - block_h) // 2 - int(h * 0.02)
@@ -263,6 +286,12 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path, logo: Path | None 
         if tag_lines:
             y += int(rule_gap * 1.6) - (line_h - asc - desc)
         img.alpha_composite(mark, ((w - mark.width) // 2, int(y)))
+        if name_too:
+            y += mark.height + int(rule_gap * 0.8)
+            x = (w - brand_w) / 2
+            for ch in brand:
+                draw.text((x, y), ch, font=brand_f, fill=white)
+                x += draw.textlength(ch, font=brand_f) + track
     elif brand:
         if tag_lines:
             y += rule_gap - (line_h - asc - desc)
@@ -434,7 +463,7 @@ async def _music(model: str, d, sections: list, dest: Path, st,
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
                  voiceover: bool = True, end_card: bool = True, context: str = "",
                  music: str | None = "elevenlabs", music_file: Path | None = None, vocals: str = "auto",
-                 logo: Path | None = None) -> Path:
+                 logo: Path | list[Path] | None = None) -> Path:
     """Returns the finished video path, or `raw` unchanged if anything fails.
 
     plan (VO line, tagline, brand) -> music direction (may choose a SUNG JINGLE built on the tagline) ->
