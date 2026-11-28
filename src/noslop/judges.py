@@ -166,8 +166,11 @@ class AdPromptJudge:
                     if texts:
                         guidance = d / "guidance.md"
                         guidance.write_text("\n\n".join(texts) + "\n", encoding="utf-8")
+                    # coaching plans aren't used by the pipeline and cost an extra call (~1-2 min on the clock
+                    # for hidden briefs): off unless NOSLOP_JUDGE_COACH_TOP is set. Recalibration stays on.
                     res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
-                                                  guidance_path=guidance)
+                                                  guidance_path=guidance,
+                                                  coach_top=int(os.environ.get("NOSLOP_JUDGE_COACH_TOP", "0")))
                 except Exception as e:
                     st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
                     say(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
@@ -199,7 +202,7 @@ class AdPromptJudge:
                 st.output(scored=len(out), excluded=excluded, top2=res["top2"],
                           slop_baseline=res["slop_baseline"], no_winner_reason=res["no_winner_reason"],
                           guidance_file=res.get("guidance_file"), guidance_applied=res.get("guidance_applied"),
-                          weights=res.get("weights"))
+                          weights=res.get("weights"), calibration=res.get("calibration"))
                 return out
 
         results = await asyncio.gather(*(one(i, b) for i, b in enumerate(batches)))
