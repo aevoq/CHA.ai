@@ -31,4 +31,4 @@ hit_frac = 0.3
 baseline_frac = 0.3
 
 [analysis]
-workers = 6
+workers = 2

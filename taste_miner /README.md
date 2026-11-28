@@ -14,6 +14,7 @@ synthesise Claude contrasts hits vs baselines (plus a lift table) -> prompt file
 pip install -r requirements.txt
 cp .env.example .env    # fill in keys
 ```
+- **Claude:** put your fal key in `FAL_KEY` (Claude runs through fal's OpenRouter endpoint), or use `ANTHROPIC_API_KEY`.
 - **YouTube key:** Google Cloud console -> enable "YouTube Data API v3" -> create an API key.
 - **Reddit:** https://www.reddit.com/prefs/apps -> create a "script" app -> client id + secret.
 - Either source is optional; whatever isn't configured is skipped.
