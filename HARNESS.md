@@ -1,0 +1,130 @@
+# Harness
+
+```
+brief.md ─► product photo + brief read ─► 20 storyboards (3 shots × ~5 s) ─► prompt judge + critic ─► top 3
+          ─► render shots in sequence (each conditioned on the previous shot's last frame) ─► stitch ~15 s
+          ─► video judge ─► voice-over + end card ─► final.mp4 + traces.json
+```
+
+**Storyboards** (`--shots 3`, the default; `--shots 1` gives single-shot ads):
+- Shot 1 is the hook and uses the product photo as a reference.
+- A **cut** shot uses the product photo *and* the previous shot's last frame as references: new angle, same character, setting and look.
+- A **continue** shot starts from the previous shot's last frame (image-to-video; on Kling, reference-to-video with a start frame, so it keeps the product photo too).
+- Each shot gets one retry. ffmpeg stitches the shots with 40 ms audio fades at each cut.
+- Shots contain no music, because separately generated music would jump at every cut. The voice-over is added in finishing.
+
+## Run
+
+```bash
+cp .env.example .env            # add FAL_KEY
+uv run noslop briefs/01-ep-133.md                     # full run
+uv run noslop briefs/*.md --skip-video                # prompts + judging only (cheap)
+uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
+```
+
+To re-render prompts from an earlier run without paying for new prompts:
+
+```bash
+uv run noslop briefs/01-ep-133.md --from-run outputs/01-ep-133/runs/<id> --prompts p01,p04 -m minimax-h3
+```
+
+All LLM calls go through fal's `openrouter/router` (default `anthropic/claude-opus-5.5`, override with `--llm-model` or `NOSLOP_LLM_MODEL`), so `FAL_KEY` is the only key needed.
+
+Video models (`-m`, preferred first): `minimax-h3`, `wan-3.0`, `kling-v4`, `veo-3.1`, `seedance-2.5`. Add more in `src/noslop/video.py`, including the price.
+
+## Cost (we have ~$150 of fal credit total)
+
+Estimates for 10 clips of about 6.6 s on average:
+
+| model | `-q draft` | `-q hd` |
+|---|---|---|
+| minimax-h3 | $4 (768p) | $9 (2K) |
+| wan-3.0 | $7 (720p) | $13 (1080p) |
+| kling-v4 | $10 (720p) | $16 (1080p) |
+| seedance-2.5 | $15 (480p) | $31 (720p) |
+| veo-3.1 | $25 | $25 |
+
+- **Default** (`-m minimax-h3 -q draft -k 3 --shots 3`): 3 ads × 15 s × $0.06/s ≈ **$2.70 per brief**, plus about $1-2 of LLM. On Kling 720p it's about $7.
+- **`--budget 15`**: the run is aborted before rendering if the estimate is higher. Raise the flag deliberately.
+- **`outputs/spend.jsonl`**: logs every run. The total so far is printed each time.
+- **`--skip-video`**: LLM only, about $1. Use it while iterating on prompts and rubrics.
+
+Suggested split: about $30 for development renders (use `-k 3`), and keep **$60 or more in reserve for the hidden briefs**.
+
+## Product reference photo (step 0)
+
+The harness fetches the `URL:` in the brief and collects candidate images from the page's meta tags, JSON-LD and `<img>` tags. It drops tiny and banner-shaped images and collapses duplicates. A vision LLM (`openrouter/router/vision`) then picks the cleanest product shot and describes it. That description goes into prompt generation, and the photo is uploaded to fal storage.
+
+Renders then use each model's **reference-to-video** endpoint, at the same price as text-to-video. The photo guides what the product looks like but is *not* forced as the first frame, so every creative angle still works.
+
+- The choice is cached in `outputs/<brief>/product/`. Use `--refresh-product` to re-scrape.
+- If there's no URL, the page is blocked, or the vision model finds no suitable product (e.g. an app), the run falls back to plain text-to-video.
+- `--product-image path.jpg` uses your own photo. `--no-product-ref` turns the step off.
+
+## Finishing: voice-over + end card (step 6)
+
+After the winner is picked, a vision LLM looks at its **last frame** together with the brief and the concept. It decides:
+- a voice-over line of up to 12 words, or none if the clip is stronger with sound alone
+- an ElevenLabs v3 delivery tag such as `[confident]` or `[whispers]`, and a voice
+- the brand name and tagline
+- the calmest area of the frame for the card, and whether the text should be light or dark
+
+ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places the voice-over so it ends just before the clip does, lowers the native audio under it, and fades the card in over the last 2.2 s. If the voice-over is longer than the clip, the last frame is frozen to make room. The card is drawn with Pillow (Helvetica Neue or Avenir Next Bold if present; set `NOSLOP_FONT` to override).
+
+- Cost is about $0.02–0.04 per brief: one vision call plus about 80 characters of TTS. It's logged in `spend.jsonl` with `"stage": "finish"`.
+- `outputs/<brief>/runs/<id>/final_raw.mp4` is the untouched clip. If finishing fails for any reason, the raw clip is used.
+- `--no-voiceover` and `--no-endcard` turn off either part.
+- To finish an already-rendered clip without re-rendering:
+  `uv run noslop-finish briefs/01-ep-133.md outputs/01-ep-133/runs/<id>/videos/p01__minimax-h3.mp4 --run outputs/01-ep-133/runs/<prompts-run-id> --prompt p01`
+
+## How prompts are written (from the prompting research)
+
+- **Brief read (step 1b, cached in `outputs/<brief>/brief_read.json`)**: one LLM call works out what the product physically *does*, the facts we may use, a see-and-say moment, and the **10 obvious ideas the median AI ad would use**. Those ideas are banned in generation and shown to the judge.
+- **Shot spec, not prose**: the LLM fills structured fields:
+  - framing and *one* camera move
+  - subject (short when a product photo is attached)
+  - one action *or* 2-3 timecoded beats
+  - visible consequence
+  - 3-5 context elements
+  - light source and 3-5 named colours
+  - labelled audio (`SFX:`, `Ambient:`, `No music.`)
+  - final frame with negative space
+  - at most one guard phrased positively
+  - when the product is first visible
+- **Rendering the prose**: `assemble_prompt` turns the spec into plain prose in the order the research recommends, and repeats the camera cue last. Clips default to 5 s.
+- **Critic (`src/noslop/critic.py`, free)**: runs the research checklist on every spec before anything is rendered:
+  - hype words
+  - exactly one camera move
+  - prompt length
+  - audio stated, including whether there's music
+  - no more than 2 words of model-rendered text
+  - product visible by 2 s
+  - a visible consequence
+  - too many negatives
+
+  Each broken rule subtracts 0.4 from the judge's score (2.0 at most), and the reasons are written to the trace.
+- **Rubric**: [rubrics/prompt_rubric.md](rubrics/prompt_rubric.md) scores ABCD (attract, brand, connect) plus originality, renderability, specificity and payoff.
+
+## Freshness across runs
+
+The shortlisted concepts from every run are appended to `outputs/<brief>/concept_history.jsonl`. The 40 most recent are passed to the generator as "do not reuse". `--no-history` turns this off.
+
+## Output
+
+```
+outputs/<brief>/final.mp4          # latest winner (the file to submit)
+outputs/<brief>/traces.json        # its trace
+outputs/<brief>/runs/<run_id>/     # prompts.json, prompt_scores.json, shortlist.json, videos.json, video_scores.json, videos/ (gitignored)
+```
+
+## Plugging in your part
+
+| Part | Where | Contract |
+|---|---|---|
+| Prompt judge (default) | `judge/` (Chenxi) via `noslop.judges:AdPromptJudge` | Weighted 0-100 rubric in [judge/rubric.md](judge/rubric.md): slop baseline, hard fails, near-duplicates. The adapter writes prompts as `.txt`, calls `run_judge` unchanged and maps the score to 0-10. Hard fails and brief fit < 3 are dropped. Uses Gemini if `GEMINI_API_KEY` is set, otherwise fal `any-llm`. Output goes to `runs/<id>/prompt_judge/`. If it errors, that batch falls back to the old judge. Standalone: `python -m judge --help`. |
+| Old prompt judge | `--prompt-judge noslop.judges:RubricLLMPromptJudge` | Scores [rubrics/prompt_rubric.md](rubrics/prompt_rubric.md) bullets 1-10 with Claude and averages them. |
+| Any other judge | `--prompt-judge mymod:MyJudge` | `async judge(brief, candidates, tracer) -> list[PromptScore]`. See `src/noslop/judges.py`. |
+| Video judge | `--video-judge mymod:MyJudge` | `async judge(brief, videos, candidates, prompt_scores, tracer) -> list[VideoScore]`. `videos[i].local_path` is the mp4. The default only passes the prompt score through. |
+| Scraper | `insights/_global.md`, `insights/<brief-slug>.md` | Markdown notes injected into prompt generation. See `insights/README.md`. |
+
+Inside a judge, wrap model calls in `with tracer.step("name", model=..., prompt=...) as st:` and call `st.tool_call(...)` so they show up in `traces.json`.
