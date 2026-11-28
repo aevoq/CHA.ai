@@ -6,7 +6,7 @@ Fill this in before the submission deadline and submit your fork link through th
 
 - **Team name**: Tesseract
 - **Members**: Abdullah, Chenxi and Nathan
-- **Hidden brief(s) run**:
+- **Hidden brief(s) run**: Louis Vuitton, No Slop Allowed, Drake
 
 ## How it works
 
@@ -53,13 +53,27 @@ Required environment variables (names only, no keys):
 
 ## Outputs
 
-Include the final video (repo path or public link) and `traces.json` path for each hidden brief:
+Videos are uploaded into their slots on the portal (not committed). Each brief ran once, end to end with no manual edits. One run can produce several videos, and those rows share that run's trace.
 
-| Brief | Final video | Trace |
-|---|---|---|
-| Hidden brief 1 | | |
-| Hidden brief 2 | | |
+| Hidden brief | Video | File (uploaded on portal) | Uploaded on portal? | Trace path in repo |
+|---|---|---|---|---|
+| Louis Vuitton | 1 | `outputs/hidden-01-louis-vuitton/final.mp4` | | `outputs/hidden-01-louis-vuitton/runs/20261128-153112/traces.json` |
+| Louis Vuitton | 2 | `outputs/hidden-01-louis-vuitton/final_2.mp4` | | `outputs/hidden-01-louis-vuitton/runs/20261128-153112/traces.json` |
+| Louis Vuitton | 3 | `outputs/hidden-01-louis-vuitton/final_3.mp4` | | `outputs/hidden-01-louis-vuitton/runs/20261128-153112/traces.json` |
+| No Slop Allowed | 1 | `outputs/hidden-02-no-slop-allowed/final.mp4` | | `outputs/hidden-02-no-slop-allowed/runs/20261128-153112/traces.json` |
+| No Slop Allowed | 2 | `outputs/hidden-02-no-slop-allowed/final_2.mp4` | | `outputs/hidden-02-no-slop-allowed/runs/20261128-153112/traces.json` |
+| Drake | 1 | `outputs/hidden-03-drake/final.mp4` | | `outputs/hidden-03-drake/runs/20261128-153112/traces.json` |
+
+Command used (one per brief, run in parallel):
+
+```bash
+uv run noslop briefs/hidden/hidden-01-louis-vuitton.md -n 9 -k 3 -m kling-v4 --budget 15
+uv run noslop briefs/hidden/hidden-02-no-slop-allowed.md -n 9 -k 2 -m kling-v4 --budget 15
+uv run noslop briefs/hidden/hidden-03-drake.md -n 9 -k 1 -m kling-v4 --budget 15
+```
 
 ## Notes for judges
 
-Anything worth flagging about what worked, what broke or what you would build next.
+- **Traces:** every `traces.json` records each step's start time, duration, exact prompt, every model call (arguments, result, usage and cost), inputs, outputs and errors. Open one in the web app's trace viewer: `python3 web/server.py`, then `/trace?path=outputs/<brief>/traces.json`.
+- **Speed:** our fal account runs only 2 requests at a time. The harness is built around that: 3 writing calls, a queued judge, and one Kling multi-shot generation per video (real cuts in a single render).
+- **What we'd build next:** a vision-based video judge that rejects visible glitches, a higher fal concurrency limit, and reading the brand's website copy (we read only its images today).
