@@ -20,8 +20,9 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(prog="noslop", description="brief -> prompts -> judge -> videos -> final.mp4 + traces.json")
     ap.add_argument("briefs", nargs="+", type=Path, help="one or more brief .md files")
-    ap.add_argument("-n", "--n-prompts", type=int, default=20, help="storyboards to write (default 20)")
-    ap.add_argument("-k", "--top-k", type=int, default=3, help="storyboards to render (default 3)")
+    ap.add_argument("-n", "--n-prompts", type=int, default=12, help="storyboards to write (default 12: 4 per ad mode)")
+    ap.add_argument("-k", "--top-k", type=int, default=1,
+                    help="videos to make: the top k storyboards are rendered and all finished (default 1)")
     ap.add_argument("--shots", type=int, default=3, help="shots per ad, ~5 s each (default 3 = ~15 s; 1 = single shot)")
     ap.add_argument("--max-per-lens", type=int, default=3, help="diversity cap on the shortlist")
     ap.add_argument("--batch-timeout", type=float, default=180.0,
@@ -50,9 +51,10 @@ def main() -> None:
     ap.add_argument("--recalibrate", action="store_true",
                     help="let the judge re-check scores when the batch median is far from 70 (+~2 min; rarely "
                          "changes the ranking)")
-    ap.add_argument("--finish-all", action="store_true",
-                    help="finish every rendered video (outputs/<brief>/final.mp4, final_2.mp4, ...) - use with -k N "
-                         "when a brief needs N videos")
+    ap.add_argument("--winner-only", action="store_true",
+                    help="finish only the top video (default: every rendered video is finished as final.mp4, "
+                         "final_2.mp4, ... - there is no video judge, so render exactly the videos you need with -k)")
+    ap.add_argument("--finish-all", action="store_true", help=argparse.SUPPRESS)  # now the default; kept for old commands
     ap.add_argument("--coach", action="store_true",
                     help="ask the judge for full improvement plans for the revise step (one more call, ~1 min)")
     ap.add_argument("--rejudge", action="store_true",
@@ -99,7 +101,7 @@ def main() -> None:
         voiceover=not a.no_voiceover,
         end_card=not a.no_endcard,
         revise=not a.no_revise,
-        finish_all=a.finish_all,
+        finish_all=not a.winner_only,
         rejudge=a.rejudge,
         coach=a.coach,
         chain_shots=a.chain_shots,

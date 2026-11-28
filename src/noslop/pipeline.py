@@ -29,8 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass
 class RunConfig:
-    n_prompts: int = 20
-    top_k: int = 3
+    n_prompts: int = 12
+    top_k: int = 1
     shots: int = 3  # shots per storyboard (~5 s each)
     max_per_lens: int = 3
     batch_timeout_s: float = 180.0  # stop waiting for slow prompt batches after this
@@ -51,7 +51,7 @@ class RunConfig:
     multishot: bool = True  # models with native multi-shot (Kling) render the storyboard in one call
     chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
     recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
-    finish_all: bool = False  # finish every rendered video (final.mp4, final_2.mp4, ...), not just the winner
+    finish_all: bool = True  # finish every rendered video (final.mp4, final_2.mp4, ...), not just the winner
     rejudge: bool = False  # re-judge revisions against originals (one more judge call, ~1 min)
     coach: bool = False  # judge's extra improvement-plan call for revise (+~1 min); reasons/failures/fix are always used
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)

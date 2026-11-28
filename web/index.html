@@ -225,9 +225,9 @@ body.focus .hud{display:block}
         <div class="grid2">
           <div><label for="model">Video model</label>
             <select id="model">
-              <option value="minimax-h3">MiniMax H3 (cheapest)</option>
+              <option value="kling-v4" selected>Kling v4 (fastest: one call per video, real cuts)</option>
+              <option value="minimax-h3">MiniMax H3 (cheapest, 3 renders per video)</option>
               <option value="wan-3.0">Wan 3.0</option>
-              <option value="kling-v4">Kling v4</option>
               <option value="seedance-2.5">Seedance 2.5</option>
               <option value="veo-3.1">Veo 3.1</option>
             </select></div>
@@ -235,8 +235,8 @@ body.focus .hud{display:block}
             <select id="quality"><option value="draft">Draft</option><option value="hd">HD</option></select></div>
           <div><label for="shots">Shots</label>
             <select id="shots"><option value="3">3 shots (~15 s)</option><option value="1">1 shot (~5 s)</option></select></div>
-          <div><label for="topk">Ads to render &amp; judge</label>
-            <select id="topk"><option>3</option><option>2</option><option>1</option></select></div>
+          <div><label for="topk">Videos</label>
+            <select id="topk"><option>1</option><option>2</option><option>3</option></select></div>
           <div><label for="budget">Budget cap (USD)</label>
             <input type="number" id="budget" value="15" min="1" step="1"></div>
         </div>

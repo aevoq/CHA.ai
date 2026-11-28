@@ -198,9 +198,9 @@ def new_job(payload: dict) -> dict:
 
     opts = payload.get("options") or {}
     args = [str(brief_path),
-            "-k", str(int(opts.get("topk", 3))),
+            "-k", str(int(opts.get("topk", 1))),
             "--shots", str(int(opts.get("shots", 3))),
-            "-m", str(opts.get("model", "minimax-h3")),
+            "-m", str(opts.get("model", "kling-v4")),
             "-q", str(opts.get("quality", "draft")),
             "--budget", str(float(opts.get("budget", 15)))]
     if opts.get("skipVideo"):
