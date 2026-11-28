@@ -14,7 +14,7 @@ import math
 import random
 from pathlib import Path
 
-from . import llm
+from . import knowledge, llm
 from .trace import Tracer
 from .types import Brief, PromptCandidate
 
@@ -65,7 +65,7 @@ What the research on these models says (follow it):
 What advertising adds (Google ABCD):
 - ATTRACT: the first 2 seconds decide everything - a surprising image, tight framing and a sound cue from frame one.
   No slow establishing shot, no quiet ordinary opener.
-- BRAND: the product is clearly visible within the first 2 seconds and doing its real job, not just on the end card.
+- BRAND: the product is clearly visible within the first 2 seconds, carrying its brand codes, not just on the end card.
 - CONNECT: humour or genuine feeling; polish won't rescue a flat idea.
 - DIRECT: titles and the call to action are added later in code - leave clean negative space in the final frame.
 - Sameness is the slop: your competitor is the median AI ad. Never use the banned obvious ideas.
@@ -82,12 +82,18 @@ Storyboards (when asked for several shots):
 - Only the LAST shot has a final_frame (with clean negative space for the end card).
 
 Hard rules:
-- The product must DO ITS REAL JOB on screen: its actual function from the brief causes the event. Never a magic remote
-  that controls the world, never a prop.
+- RECOGNITION: a viewer must know whose ad this is BEFORE the end card. Apply the brief read's recognition test and
+  put its brand codes on screen in the first 2 seconds. If the product could be anyone's, the concept fails.
+- PRODUCT briefs: the product must DO ITS REAL JOB on screen - its actual function causes the event. Never a magic
+  remote that controls the world, never a prop.
+- BRAND briefs: the story must express the BRAND PROMISE (e.g. athletes and personal ambition), told through people
+  using the signature product - not a mechanical feature demo (a squeak, a grip test) and not a gag where the product
+  is incidental. Animals or objects can't be the hero of a brand ad about people.
 - At most ONE moving subject (one person, one animal or one object). No crowds, flocks, swarms, dozens of objects or
   synchronised groups.
-- Never ask the model to render text: no signage, labels, slogans or logos, and never name or quote text printed on the
-  product - describe colours and shapes instead. Dialogue in the audio line is fine (short).
+- Never ask the model to render text: no signage, labels, slogans or wordmarks, and never name or quote text printed on
+  the product - describe colours and shapes instead. A simple brand mark SHAPE on the product (e.g. "a white swoosh
+  on the side of the shoe") is allowed and, for brand briefs, expected. Dialogue in the audio line is fine (short).
 - One continuous shot, no cuts. No real celebrities or identifiable real people.
 """
 
@@ -95,8 +101,8 @@ BATCH_TEMPLATE = """# Brief
 {brief}
 
 {brief_read_block}{product_block}{insights_block}{history_block}# Your task
-Write {n} distinct video ads for this brief, each a storyboard of {shots_spec}, all under this creative lens:
-  LENS: {lens}
+Write {n} distinct video ads for this brief, each a storyboard of {shots_spec}, all built on this {lens_kind}:
+  {lens}
 Wildcard constraint for this batch (interpret loosely): {wildcard}
 
 Within the batch, vary subject, setting, camera language, pacing and emotional tone - no two should feel alike.
@@ -107,6 +113,8 @@ Return ONLY a JSON array of {n} objects. Every text field is plain English, one 
   "light": the ONE light recipe for every shot: source and quality (e.g. "hard sodium streetlight from the left"),
   "palette": the ONE palette for every shot: 3-5 named colours,
   "rationale": one sentence on why a viewer would keep watching,
+  "twist": the one retellable twist or mechanic, as a viewer would tell a friend in one sentence,
+  "music_brief": "" or the score you'd want under the whole ad (feel, tempo, instruments) - added later, never in shots,
   "shots": [ one object per shot, in order, with:
     "purpose": "hook" | "proof" | "brand" | "payoff",
     "transition": "first" for shot 1, then "continue" or "cut",
@@ -131,9 +139,9 @@ SCENE_FIELDS = ("framing", "camera_move", "subject", "action", "consequence", "c
 PURPOSES = ("hook", "proof", "brand", "payoff")
 
 
-def storyboard_text(concept: str, shots: list[dict]) -> str:
+def storyboard_text(concept: str, shots: list[dict], twist: str = "") -> str:
     """The whole ad as a timed shot list - what the prompt judge reads."""
-    lines = [f"Concept: {concept}"] if concept else []
+    lines = ([f"Concept: {concept}"] if concept else []) + ([f"Twist: {twist}"] if twist else [])
     for sh in shots:
         tag = "" if sh["transition"] == "first" else f" · {sh['transition']}"
         lines.append(f"[Shot {sh['n']} · {sh['t0']}-{sh['t1']}s · {sh['purpose']}{tag}] {sh['prompt']}")
@@ -280,9 +288,17 @@ async def generate_prompts(
     )
     batch_size = batch_size or max(1, math.ceil(n / 5))
     n_batches = math.ceil(n / batch_size)
-    lenses = rng.sample(LENSES, k=min(n_batches, len(LENSES)))
+    # creative direction per batch: the team's researched formats (taste_miner) if present, else our own lenses
+    formats = knowledge.load_formats()
+    pool, lens_kind = ([knowledge.format_lens(f) for f in formats], "researched ad format") if formats \
+        else (LENSES, "creative lens")
+    lenses = rng.sample(pool, k=min(n_batches, len(pool)))
     while len(lenses) < n_batches:
-        lenses.append(rng.choice(LENSES))
+        lenses.append(rng.choice(pool))
+    guide = knowledge.craft_guide()
+    system = SYSTEM + (
+        "\n\n# Craft guide from our research on over-performing promo videos (moves to choose from, not a checklist)\n"
+        + guide + "\n\n# What our pipeline can and can't do\n" + knowledge.PIPELINE_LIMITS if guide else "")
     insights_block = (
         "# What makes great videos (research notes - use as inspiration, do not copy)\n" + insights + "\n\n"
         if insights
@@ -294,7 +310,7 @@ async def generate_prompts(
         lens, wildcard = lenses[i], rng.choice(WILDCARDS)
         user = BATCH_TEMPLATE.format(
             brief=brief.text, brief_read_block=brief_read_block, product_block=product_block,
-            insights_block=insights_block, history_block=history_block, n=size, lens=lens, wildcard=wildcard,
+            insights_block=insights_block, history_block=history_block, n=size, lens=lens, lens_kind=lens_kind, wildcard=wildcard,
             shots_spec="exactly 1 shot (one continuous ~5 s shot)" if shots == 1 else
                        f"{shots} shots of ~5 s each (~{shots * 5} s total, stitched together)",
             subject_hint=" (keep it to ~10 words: a reference photo locks the product's look)" if product_description else "",
@@ -302,10 +318,11 @@ async def generate_prompts(
         with tracer.step(
             f"generate-prompts-batch-{i + 1}",
             model=model or llm.DEFAULT_MODEL,
-            inputs={"lens": lens, "wildcard": wildcard, "n": size, "shots": shots, "has_insights": bool(insights)},
+            inputs={"lens": lens, "lens_kind": lens_kind, "wildcard": wildcard, "n": size, "shots": shots,
+                    "has_insights": bool(insights), "craft_guide": bool(guide)},
             prompt=user,
         ) as st:
-            raw = await llm.complete_json(user, system=SYSTEM, model=model, step=st, label="generate-prompts")
+            raw = await llm.complete_json(user, system=system, model=model, step=st, label="generate-prompts")
             if isinstance(raw, dict):  # tolerate {"prompts": [...]}
                 raw = next((v for v in raw.values() if isinstance(v, list)), [])
             out: list[PromptCandidate] = []
@@ -321,9 +338,12 @@ async def generate_prompts(
                             id="",  # assigned after gather
                             lens=lens,
                             concept=concept,
-                            prompt=storyboard_text(concept, sb) if len(sb) > 1 else sb[0]["prompt"],
+                            prompt=storyboard_text(concept, sb, str(item.get("twist", ""))) if len(sb) > 1
+                            else sb[0]["prompt"],
                             scene=sb[0]["scene"],
                             shots=sb,
+                            twist=str(item.get("twist", "")),
+                            music_brief=str(item.get("music_brief", "")),
                             duration_s=total,
                             aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
                             rationale=str(item.get("rationale", "")),

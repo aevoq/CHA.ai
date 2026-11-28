@@ -89,7 +89,8 @@ def apply(candidates: list[PromptCandidate], scores: list[PromptScore], tracer: 
             if c is None:
                 continue
             issues = check(c)
-            pen = min(MAX_PENALTY, PENALTY * len(issues))
+            # length is a style rule: half weight, so it breaks near-ties instead of overturning the judge
+            pen = min(MAX_PENALTY, sum(PENALTY * (0.5 if "too long" in i else 1.0) for i in issues))
             report[sc.prompt_id] = {"issues": issues, "penalty": pen, "judge_score": sc.score}
             if pen:
                 sc.breakdown["critic_penalty"] = -pen

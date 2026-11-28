@@ -119,7 +119,12 @@ def finish_main() -> None:
         sys.exit(f"{a.prompt} not in {a.run / 'prompts.json'}")
     out = a.out or a.video.with_name(a.video.stem + "_finished.mp4")
     tracer = Tracer(brief.path, out.with_suffix(".trace.json"))
-    made = asyncio.run(finish(brief, cand, a.video, out, tracer, voiceover=not a.no_voiceover, end_card=not a.no_endcard))
+    from .brief_read import BriefRead, as_block
+
+    br_file = REPO_ROOT / "outputs" / brief.slug / "brief_read.json"
+    ctx = as_block(BriefRead.model_validate_json(br_file.read_text())) if br_file.is_file() else ""
+    made = asyncio.run(finish(brief, cand, a.video, out, tracer, voiceover=not a.no_voiceover,
+                              end_card=not a.no_endcard, context=ctx))
     tracer.finish(str(made))
     usd = _llm_cost_steps(tracer.doc["steps"])
     _append_spend(REPO_ROOT / "outputs", {"run_id": "finish-only", "brief": brief.slug, "stage": "finish",

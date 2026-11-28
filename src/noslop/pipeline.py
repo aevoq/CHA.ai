@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import llm
-from . import critic
+from . import critic, knowledge
 from .brief_read import as_block, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
@@ -154,7 +154,12 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     tracer.doc["config"]["product_reference"] = ref.source_url if ref else None
     print(f"0. product reference: {ref.source_url if ref else 'none (text-to-video)'}")
 
+    br_block = ""
     if cfg.from_run:
+        cached_br = brief_dir / "brief_read.json"
+        if cached_br.is_file():
+            from .brief_read import BriefRead
+            br_block = as_block(BriefRead.model_validate_json(cached_br.read_text(encoding="utf-8")))
         # 1-3 replaced: reuse an earlier run's prompts + scores (no LLM spend)
         src = cfg.from_run
         with tracer.step("reuse-prompts", inputs={"from_run": _rel(src), "prompt_ids": cfg.prompt_ids}) as st:
@@ -199,7 +204,9 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         print(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
 
         # 3. judge prompts + shortlist
-        judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")})
+        checks = knowledge.critic_checks()
+        judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
+                                               + ("\n\n" + checks if checks else "")})
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
         scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)
@@ -265,7 +272,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     if cfg.voiceover or cfg.end_card:
         n_steps = len(tracer.doc["steps"])
         made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
-                            voiceover=cfg.voiceover, end_card=cfg.end_card)
+                            voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block)
         if made == raw:
             shutil.copyfile(raw, final)
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])

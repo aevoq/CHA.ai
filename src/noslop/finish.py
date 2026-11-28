@@ -74,7 +74,7 @@ PLAN_PROMPT = """You are the finishing editor for a short video ad. The image is
 
 # Brief
 {brief}
-
+{context}
 # The clip
 Concept: {concept}
 Video prompt: {prompt}
@@ -91,7 +91,9 @@ Length: {duration:.1f} s. The native soundtrack already has: {audio}{dialogue_no
    The line must be clearly audible over the clip's sound effects: never [whispers], [softly] or anything breathy.
 3. voice: one of {voices}
 4. brand: the brand/product name exactly as it should appear on screen (short).
-5. tagline: max 6 words, or "". It appears under the brand. Must not repeat the voiceover verbatim.
+5. tagline: max 6 words, or "". It appears under the brand. Must not repeat the voiceover verbatim. Write an ORIGINAL
+   line for this ad: never the brand's existing slogan or a famous campaign line, and nothing from the banned
+   obvious ideas above.
 6. position: where the end card goes - pick the emptiest, calmest area of this frame, one of {positions}.
 7. text_color: "light" or "dark", whichever contrasts with that area of the frame.
 
@@ -254,10 +256,12 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
             "card_from_s": round(card_t, 3)}
 
 
-async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, duration: float, st) -> FinishPlan:
+async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, duration: float, st,
+                      context: str = "") -> FinishPlan:
     frame_url = await fal_client.upload_file_async(last_frame)
     prompt = PLAN_PROMPT.format(
-        brief=brief.text, concept=cand.concept, prompt=cand.prompt, duration=duration,
+        brief=brief.text, context=("\n" + context) if context else "", concept=cand.concept, prompt=cand.prompt,
+        duration=duration,
         audio=" | ".join(sh["scene"].get("audio", "") for sh in cand.shots) or cand.scene.get("audio", "unknown"),
         dialogue_note=(f"\nThe last shot has its own spoken punchline from about {dialogue_start(cand, duration):.0f} s - "
                        f"the voice-over will play BEFORE it, so it must not repeat or step on that line."
@@ -300,7 +304,7 @@ async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
 
 
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
-                 voiceover: bool = True, end_card: bool = True) -> Path:
+                 voiceover: bool = True, end_card: bool = True, context: str = "") -> Path:
     """Returns the finished video path, or `raw` unchanged if anything fails."""
     with tracer.step("finish", model=f"{VISION} + {TTS}", inputs={"video": str(raw), "prompt_id": cand.id,
                                                                   "voiceover": voiceover, "end_card": end_card}) as st:
@@ -311,7 +315,7 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 frame = tdp / "last.png"
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.15", "-i", str(raw), "-frames:v", "1",
                                 str(frame)], check=True, capture_output=True)
-                plan = await plan_finish(brief, cand, frame, dur, st)
+                plan = await plan_finish(brief, cand, frame, dur, st, context=context)
                 st.output(plan=plan.model_dump())
                 vo_path, vo_len = None, 0.0
                 if voiceover and plan.voiceover:
