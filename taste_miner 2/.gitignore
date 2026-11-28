@@ -1,0 +1,4 @@
+.env
+data/
+out/frames/
+__pycache__/
