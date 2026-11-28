@@ -154,7 +154,11 @@ class AdPromptJudge:
             with tracer.step(f"judge-prompts-batch-{i + 1}", model="judge/ (see tool_calls)",
                              inputs={"judge": "AdPromptJudge", "ids": [c.id for c in batch], "dir": str(d)}) as st:
                 try:
-                    res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out")
+                    guidance = os.environ.get("JUDGE_GUIDANCE") or None  # team judging notes (Chenxi's judge)
+                    if guidance and not Path(guidance).is_absolute():
+                        guidance = str(REPO_ROOT / guidance)
+                    res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
+                                                  guidance_path=guidance)
                 except Exception as e:
                     st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
                     print(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
@@ -184,7 +188,9 @@ class AdPromptJudge:
                                                       "weighted_100": float(r["weighted"])},
                                            notes=note))
                 st.output(scored=len(out), excluded=excluded, top2=res["top2"],
-                          slop_baseline=res["slop_baseline"], no_winner_reason=res["no_winner_reason"])
+                          slop_baseline=res["slop_baseline"], no_winner_reason=res["no_winner_reason"],
+                          guidance_file=res.get("guidance_file"), guidance_applied=res.get("guidance_applied"),
+                          weights=res.get("weights"))
                 return out
 
         results = await asyncio.gather(*(one(i, b) for i, b in enumerate(batches)))
