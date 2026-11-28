@@ -255,6 +255,11 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             # so it can pick a storyboard just below the judge's own top k
             prompt_judge.coach_top = cfg.top_k + 2
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
+        if not scores and candidates:
+            # every judge failed (e.g. the network dropped): don't lose the run - rank by the free critic alone
+            say("  ! no judge scores; ranking by the rule-based critic only")
+            with tracer.step("judge-fallback-critic-only", inputs={"reason": "no judge scores"}):
+                scores = [PromptScore(prompt_id=c.id, score=7.0, notes="critic-only fallback") for c in candidates]
         scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)
         with tracer.step("shortlist", inputs={"top_k": cfg.top_k, "max_per_lens": cfg.max_per_lens}) as st:
@@ -313,7 +318,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     ok = [v for v in videos if v.ok]
     if not ok:
         tracer.finish(None)
-        raise RuntimeError("every render failed - see traces.json")
+        raise RuntimeError("nothing was shortlisted (no storyboards were scored) - see traces.json" if not top
+                           else "every render failed - see traces.json")
 
     # 5. judge videos + pick final
     vscores = await video_judge.judge(brief, ok, {c.id: c for c in top}, score_by_id, tracer)

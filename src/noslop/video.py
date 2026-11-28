@@ -21,6 +21,7 @@ import httpx
 
 from .prompts import compact_prompt
 from .log import say
+from . import llm
 from .trace import Tracer
 from .types import PromptCandidate, VideoResult
 
@@ -309,7 +310,7 @@ async def _render_multishot(c: PromptCandidate, m: VideoModel, out_dir: Path, tr
                                      "est_usd": round(m.cost(c, quality), 3)},
                              prompt="\n".join(x["prompt"] for x in args[m.multi_field])) as st:
                 try:
-                    res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                    res = await llm.with_retry(lambda: fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200))
                     url = (res.get("video") or {}).get("url")
                     if not url:
                         raise RuntimeError(f"no video url in response keys={list(res)}")
@@ -350,7 +351,7 @@ async def _render_shot(c: PromptCandidate, m: VideoModel, sh: dict, transition: 
                                      "est_usd": round(m.cost(sc, quality), 3)},
                              prompt=args["prompt"]) as st:
                 try:
-                    res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                    res = await llm.with_retry(lambda: fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200))
                     url = (res.get("video") or {}).get("url")
                     if not url:
                         raise RuntimeError(f"no video url in response keys={list(res)}")
@@ -386,7 +387,7 @@ async def _render_storyboard(c: PromptCandidate, m: VideoModel, out_dir: Path, t
                            error=err, shots=info, duration_ms=int((time.monotonic() - t0) * 1000))
 
     async def frame_url(part: Path, n: int) -> str:
-        return await fal_client.upload_file_async(last_frame(part, out_dir / f"{vid}_shot{n}_last.png"))
+        return await llm.with_retry(lambda: fal_client.upload_file_async(last_frame(part, out_dir / f"{vid}_shot{n}_last.png")))
 
     first, rest = c.shots[0], c.shots[1:]
     part, info, err = await _render_shot(c, m, first, first["transition"], out_dir, tracer, quality, ref_url,
@@ -473,7 +474,7 @@ async def render_all(
             ) as st:
                 t0 = time.monotonic()
                 try:
-                    res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                    res = await llm.with_retry(lambda: fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200))
                     url = (res.get("video") or {}).get("url")
                     if not url:
                         raise RuntimeError(f"no video url in response keys={list(res)}")

@@ -172,9 +172,18 @@ class AdPromptJudge:
                         guidance.write_text("\n\n".join(texts) + "\n", encoding="utf-8")
                     # coaching (a full improvement plan for the top scorers) feeds the revise step; it costs one
                     # extra call, so it's only on when the pipeline asks for it (coach_top = top_k)
-                    res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
-                                                  guidance_path=guidance, coach_top=self.coach_top,
-                                                  recalibrate=self.recalibrate)
+                    def call():
+                        return asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
+                                                 guidance_path=guidance, coach_top=self.coach_top,
+                                                 recalibrate=self.recalibrate)
+                    try:
+                        res = await call()
+                    except Exception as e:  # network drop / rate limit: wait, then one more go before falling back
+                        if not llm.is_network_error(e):
+                            raise
+                        say(f"  ! ad judge hit a network error ({type(e).__name__}); retrying in 20 s")
+                        await asyncio.sleep(20)
+                        res = await call()
                 except Exception as e:
                     st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
                     say(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")

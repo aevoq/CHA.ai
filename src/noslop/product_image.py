@@ -253,7 +253,7 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
                 src, data, w, h = chosen
                 local = out_dir / f"reference{_ext(data)}"
                 local.write_bytes(data)
-                fal_url = await fal_client.upload_file_async(local)
+                fal_url = await llm.with_retry(lambda: fal_client.upload_file_async(local))
                 st.tool_call("fal.upload_file", {"path": str(local)}, {"url": fal_url})
                 ref = ProductRef(source_url=src, fal_url=fal_url, local_path=str(local), width=w, height=h,
                                  description=description)
@@ -261,7 +261,7 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
                 lsrc, ldata, *_ = logo
                 llocal = out_dir / f"logo{_ext(ldata)}"
                 llocal.write_bytes(ldata)
-                ref.logo_source_url, ref.logo_fal_url = lsrc, await fal_client.upload_file_async(llocal)
+                ref.logo_source_url, ref.logo_fal_url = lsrc, await llm.with_retry(lambda: fal_client.upload_file_async(llocal))
             cache.write_text(ref.model_dump_json(indent=2), encoding="utf-8")
             st.output(chosen=ref.model_dump())
             return ref
@@ -283,7 +283,7 @@ def _ext(data: bytes) -> str:
 async def _pick(brief: Brief, urls: list[str], st) -> tuple[int | None, str, int | None]:
     prompt = PICK_PROMPT.format(n=len(urls), last=len(urls) - 1, brief=brief.text)
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": urls, "reasoning": True, "max_tokens": 4000}
-    res = await fal_client.subscribe_async(VISION, arguments=args, client_timeout=300)
+    res = await llm.with_retry(lambda: fal_client.subscribe_async(VISION, arguments=args, client_timeout=300))
     st.tool_call(VISION, args, {"output": res.get("output"), "usage": res.get("usage"), "error": res.get("error")})
     if res.get("error"):
         raise RuntimeError(res["error"])
