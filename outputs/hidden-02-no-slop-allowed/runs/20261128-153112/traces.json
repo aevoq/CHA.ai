@@ -745,22 +745,178 @@
       "cost_usd": 0.0,
       "cost_estimated": false,
       "status": "ok"
-    }
-  ],
-  "running": [
+    },
     {
       "id": "step-14",
       "name": "render-p07__kling-v4-multishot",
       "model": "kling/v4/reference-to-video",
+      "inputs": {
+        "prompt_id": "p07",
+        "model_key": "kling-v4",
+        "mode": "multi-shot",
+        "attempt": 1,
+        "shots": 3,
+        "logo_ref": true,
+        "est_usd": 2.355
+      },
+      "prompt": "@Image1 is the brand mark - draw exactly this shape wherever it appears. Extreme macro, eye level, 100mm, razor-thin depth of field, slow push-in. A single ramen noodle over a black lacquer bowl. [00:00-00:02] A waxy rainbow plastic noodle melts and drips down out of frame. [00:02-00:05] Wooden chopsticks lift a real glistening noodle from amber broth. Broth droplets fall back and ripple, steam curls through the light. SFX: plastic sizzle, then a crisp liquid drip. Camera: slow push-in.\nStarts macro, ends medium on a desk, 35mm, deep focus, slow pull back. The noodle shot playing on a large monitor at a ramen-shop desk. The camera pulls back to show the noodle is a video on the monitor. The monitor bezel, keyboard and a real steaming bowl come into view. Red noren curtain, steaming ramen bowl, keyboard, Dalston brick through window. SFX: fan whir, a keyboard click. Ambient: quiet ramen-shop chatter. No music. Camera: slow pull back.\nMedium shot, slight low angle, 35mm, shallow depth of field, locked-off static. Young designer, grey hoodie, round glasses, at the monitor desk. She lifts a noodle from her own bowl and it snaps. The limp noodle flops back and splashes broth on the desk. Red noren curtain, steaming bowl, soft monitor glow, brick window. SFX: wet plop, small splash, a slurp. Ambient: ramen-shop chatter. No music. Camera: locked-off static.",
+      "tool_calls": [
+        {
+          "tool": "kling/v4/reference-to-video",
+          "arguments": {
+            "duration": 15,
+            "aspect_ratio": "16:9",
+            "resolution": "720p",
+            "multi_prompt": [
+              {
+                "prompt": "@Image1 is the brand mark - draw exactly this shape wherever it appears. Extreme macro, eye level, 100mm, razor-thin depth of field, slow push-in. A single ramen noodle over a black lacquer bowl. [00:00-00:02] A waxy rainbow plastic noodle melts and drips down out of frame. [00:02-00:05] Wooden chopsticks lift a real glistening noodle from amber broth. Broth droplets fall back and ripple, steam curls through the light. SFX: plastic sizzle, then a crisp liquid drip. Camera: slow push-in.",
+                "duration": 5
+              },
+              {
+                "prompt": "Starts macro, ends medium on a desk, 35mm, deep focus, slow pull back. The noodle shot playing on a large monitor at a ramen-shop desk. The camera pulls back to show the noodle is a video on the monitor. The monitor bezel, keyboard and a real steaming bowl come into view. Red noren curtain, steaming ramen bowl, keyboard, Dalston brick through window. SFX: fan whir, a keyboard click. Ambient: quiet ramen-shop chatter. No music. Camera: slow pull back.",
+                "duration": 5
+              },
+              {
+                "prompt": "Medium shot, slight low angle, 35mm, shallow depth of field, locked-off static. Young designer, grey hoodie, round glasses, at the monitor desk. She lifts a noodle from her own bowl and it snaps. The limp noodle flops back and splashes broth on the desk. Red noren curtain, steaming bowl, soft monitor glow, brick window. SFX: wet plop, small splash, a slurp. Ambient: ramen-shop chatter. No music. Camera: locked-off static.",
+                "duration": 5
+              }
+            ],
+            "image_urls": [
+              "https://v3b.fal.media/files/b/0ab44b96/iOmkp1a1XJY5xHoNTSsqI_logo.png"
+            ]
+          },
+          "result": {
+            "video_url": "https://v3b.fal.media/files/b/0ab44c1c/hDY7jf_bbL1slT4Emlk3T_output.mp4"
+          }
+        }
+      ],
+      "outputs": {
+        "ok": true,
+        "local_path": "/Users/nathan/dev/hackathons/no-slop/outputs/hidden-02-no-slop-allowed/runs/20261128-153112/videos/p07__kling-v4.mp4"
+      },
       "started_at": "2026-11-28T15:46:05.741Z",
-      "start_ms": 893619
+      "start_ms": 893619,
+      "duration_ms": 484977,
+      "cost_usd": 2.355,
+      "cost_estimated": true,
+      "status": "ok"
     },
     {
       "id": "step-15",
       "name": "render-p09__kling-v4-multishot",
       "model": "kling/v4/reference-to-video",
+      "inputs": {
+        "prompt_id": "p09",
+        "model_key": "kling-v4",
+        "mode": "multi-shot",
+        "attempt": 1,
+        "shots": 3,
+        "logo_ref": true,
+        "est_usd": 2.512
+      },
+      "prompt": "@Image1 is the brand mark - draw exactly this shape wherever it appears. Extreme macro on a blank black laptop key, 100mm, very shallow depth of field, locked-off static. A fingertip and a blank black key, monitor blurred behind. The fingertip slams the key in slow motion. Sesame seeds bounce off the keys and a blurred melting rainbow blob on the monitor blinks out. Soft cool window daylight from the right, 16mm grain. SFX: deep thudding key strike, seeds pattering. Camera: locked-off static.\nClose-up over the keyboard, 50mm, rack focus to monitor, slow push-in. Monitor at a ramen-shop desk playing a crisp video. Focus racks from the key to the monitor playing rain on brick. The sharp video of rain streaking down brick resolves into focus. Monitor, blurred keyboard, steaming ramen bowl, orange noren curtain edge. Soft cool window daylight from the right, 16mm grain. SFX: soft rain from the monitor speaker. Ambient: quiet room chatter. No music. Camera: slow push-in.\nMedium shot, eye level, 35mm, moderate depth of field, locked-off static. Young developer, burnt orange hoodie, hair tied up, at a laptop. She presses the delete key and it pops off into her ramen. Broth splashes up from the bowl beside the laptop. Steaming ramen bowl, orange noren curtain, brick window, laptop screen angled away. SFX: plastic pop, small splash. Ambient: workspace chatter. No music. Camera: locked-off static.",
+      "tool_calls": [
+        {
+          "tool": "kling/v4/reference-to-video",
+          "arguments": {
+            "duration": 16,
+            "aspect_ratio": "9:16",
+            "resolution": "720p",
+            "multi_prompt": [
+              {
+                "prompt": "@Image1 is the brand mark - draw exactly this shape wherever it appears. Extreme macro on a blank black laptop key, 100mm, very shallow depth of field, locked-off static. A fingertip and a blank black key, monitor blurred behind. The fingertip slams the key in slow motion. Sesame seeds bounce off the keys and a blurred melting rainbow blob on the monitor blinks out. Soft cool window daylight from the right, 16mm grain. SFX: deep thudding key strike, seeds pattering. Camera: locked-off static.",
+                "duration": 5
+              },
+              {
+                "prompt": "Close-up over the keyboard, 50mm, rack focus to monitor, slow push-in. Monitor at a ramen-shop desk playing a crisp video. Focus racks from the key to the monitor playing rain on brick. The sharp video of rain streaking down brick resolves into focus. Monitor, blurred keyboard, steaming ramen bowl, orange noren curtain edge. Soft cool window daylight from the right, 16mm grain. SFX: soft rain from the monitor speaker. Ambient: quiet room chatter. No music. Camera: slow push-in.",
+                "duration": 5
+              },
+              {
+                "prompt": "Medium shot, eye level, 35mm, moderate depth of field, locked-off static. Young developer, burnt orange hoodie, hair tied up, at a laptop. She presses the delete key and it pops off into her ramen. Broth splashes up from the bowl beside the laptop. Steaming ramen bowl, orange noren curtain, brick window, laptop screen angled away. SFX: plastic pop, small splash. Ambient: workspace chatter. No music. Camera: locked-off static.",
+                "duration": 6
+              }
+            ],
+            "image_urls": [
+              "https://v3b.fal.media/files/b/0ab44b96/iOmkp1a1XJY5xHoNTSsqI_logo.png"
+            ]
+          },
+          "result": {
+            "video_url": "https://v3b.fal.media/files/b/0ab44c2c/DTNPzMrsNXpuo7_PmpXsf_output.mp4"
+          }
+        }
+      ],
+      "outputs": {
+        "ok": true,
+        "local_path": "/Users/nathan/dev/hackathons/no-slop/outputs/hidden-02-no-slop-allowed/runs/20261128-153112/videos/p09__kling-v4.mp4"
+      },
       "started_at": "2026-11-28T15:46:05.743Z",
-      "start_ms": 893621
+      "start_ms": 893621,
+      "duration_ms": 638817,
+      "cost_usd": 2.512,
+      "cost_estimated": true,
+      "status": "ok"
+    },
+    {
+      "id": "step-16",
+      "name": "judge-videos",
+      "model": null,
+      "inputs": {
+        "judge": "prompt-score-passthrough",
+        "n": 2
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "scored": 2
+      },
+      "started_at": "2026-11-28T15:56:44.562Z",
+      "start_ms": 1532444,
+      "duration_ms": 0,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
+    },
+    {
+      "id": "step-17",
+      "name": "select-final",
+      "model": null,
+      "inputs": {
+        "video_id": "p07__kling-v4",
+        "score": 9.0
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "prompt": "Concept: A team's video system makes a luxury commercial for one ramen noodle, then the real noodle snaps.\nTwist: The lavish noodle commercial is a hackathon team's AI output on their monitor, and their actual noodle is a limp mess. | on screen: shot 2: the camera pulls back from the noodle to show it playing on a monitor at a ramen-shop desk\nMode: comedy - comic engine: incongruity; premise: Builders this obsessed with craft give a single noodle a luxury ad.; true benefit being joked about: Teams build systems that turn briefs into finished, crafted videos.; turn: The commercial is the team's output on screen.; product role: The hackathon team's video system made the noodle ad.; button: The designer's real noodle snaps and flops back into the broth.\n[Shot 1 \u00b7 0-5s \u00b7 hook] Extreme macro, eye level, 100mm, razor-thin depth of field, slow push-in. A single ramen noodle over a black lacquer bowl. [00:00-00:02] A waxy rainbow plastic noodle melts and drips down out of frame. [00:02-00:05] Wooden chopsticks lift a real glistening noodle from amber broth. Broth droplets fall back and ripple, steam curls through the light. Black lacquer bowl, amber broth, rising steam, dark background. Single hard tungsten bulb raking from the left, 16mm grain; palette: amber broth, black lacquer, cream, deep red, brick orange. SFX: plastic sizzle, then a crisp liquid drip. Ambient: low room hum. No music. Keep the real noodle matte, wheat-coloured and natural. Camera: slow push-in.\n[Shot 2 \u00b7 5-10s \u00b7 proof \u00b7 continue] Starts macro, ends medium on a desk, 35mm, deep focus, slow pull back. The noodle shot playing on a large monitor at a ramen-shop desk. The camera pulls back to show the noodle is a video on the monitor. The monitor bezel, keyboard and a real steaming bowl come into view. Red noren curtain, steaming ramen bowl, keyboard, Dalston brick through window. Single hard tungsten bulb raking from the left, 16mm grain; palette: amber broth, black lacquer, cream, deep red, brick orange. SFX: fan whir, a keyboard click. Ambient: quiet ramen-shop chatter. No music. Keep the monitor showing only the noodle image, no interface. Camera: slow pull back.\n[Shot 3 \u00b7 10-15s \u00b7 payoff \u00b7 cut] Medium shot, slight low angle, 35mm, shallow depth of field, locked-off static. Young designer, grey hoodie, round glasses, at the monitor desk. She lifts a noodle from her own bowl and it snaps. The limp noodle flops back and splashes broth on the desk. Red noren curtain, steaming bowl, soft monitor glow, brick window. Single hard tungsten bulb raking from the left, 16mm grain; palette: amber broth, black lacquer, cream, deep red, brick orange. SFX: wet plop, small splash, a slurp. Ambient: ramen-shop chatter. No music. Final frame: She chews, deadpan, in the left third; dark brick wall upper right clear for title. Keep her hands natural with five fingers. Camera: locked-off static."
+      },
+      "started_at": "2026-11-28T15:56:44.564Z",
+      "start_ms": 1532446,
+      "duration_ms": 0,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
     }
-  ]
+  ],
+  "running": [
+    {
+      "id": "step-18",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:56:44.569Z",
+      "start_ms": 1532451
+    },
+    {
+      "id": "step-19",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:56:44.803Z",
+      "start_ms": 1532685
+    }
+  ],
+  "spend": {
+    "run_id": "20261128-153112",
+    "brief": "hidden-02-no-slop-allowed",
+    "llm_usd": 0.9568,
+    "video_usd_est": 4.87
+  }
 }

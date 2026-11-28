@@ -837,15 +837,127 @@
       "cost_usd": 2.355,
       "cost_estimated": true,
       "status": "ok"
-    }
-  ],
-  "running": [
+    },
     {
       "id": "step-17",
       "name": "render-p05r__kling-v4-multishot",
       "model": "kling/v4/text-to-video",
+      "inputs": {
+        "prompt_id": "p05r",
+        "model_key": "kling-v4",
+        "mode": "multi-shot",
+        "attempt": 1,
+        "shots": 3,
+        "logo_ref": false,
+        "est_usd": 2.355
+      },
+      "prompt": "Tight vertical medium shot at wall height, 35mm, shallow depth of field, locked-off static. Young woman, dark bob, grey sweater; upright brown-and-gold Monogram trunk with brass LV-shaped lock, coffee cup on top. The nail shoots out of the plaster and her wool coat drops onto the trunk. Plaster dust bursts and the coffee cup wobbles. Soft afternoon window light from a single dormer, dusty and warm. SFX: plaster crack, nail ping on floorboards, coat thump, cup rattle. Camera: locked-off static.\nClose-up on the trunk standing upright against the wall, 50mm, shallow depth of field, slow push-in. The Monogram trunk with brass corners, a brass lock engraved with an overlapping LV shape, the woman's hand. She turns the brass lock until it clicks. The front parts a few centimetres down its centre seam, dust puffing out. SFX: brass lock click, wooden creak, dust whisper. Ambient: pigeons on the roof. No music. Camera: slow push-in.\nVertical medium shot facing the already open upright trunk, 35mm, soft background, slow pull back. The young woman, dark bob, grey sweater, before the open upright Monogram wardrobe trunk. She hangs her wool coat on a hanger beside a faded rose silk dress. The hanger swings and settles on the wooden rail. Wooden hangers, small brass-handled drawers, rose silk dress, dormer window. SFX: hanger clack on wooden rail, her soft exhale. Ambient: distant church bell. No music. Camera: slow pull back.",
+      "tool_calls": [
+        {
+          "tool": "kling/v4/text-to-video",
+          "arguments": {
+            "duration": 15,
+            "aspect_ratio": "9:16",
+            "resolution": "720p",
+            "multi_prompt": [
+              {
+                "prompt": "Tight vertical medium shot at wall height, 35mm, shallow depth of field, locked-off static. Young woman, dark bob, grey sweater; upright brown-and-gold Monogram trunk with brass LV-shaped lock, coffee cup on top. The nail shoots out of the plaster and her wool coat drops onto the trunk. Plaster dust bursts and the coffee cup wobbles. Soft afternoon window light from a single dormer, dusty and warm. SFX: plaster crack, nail ping on floorboards, coat thump, cup rattle. Camera: locked-off static.",
+                "duration": 5
+              },
+              {
+                "prompt": "Close-up on the trunk standing upright against the wall, 50mm, shallow depth of field, slow push-in. The Monogram trunk with brass corners, a brass lock engraved with an overlapping LV shape, the woman's hand. She turns the brass lock until it clicks. The front parts a few centimetres down its centre seam, dust puffing out. SFX: brass lock click, wooden creak, dust whisper. Ambient: pigeons on the roof. No music. Camera: slow push-in.",
+                "duration": 5
+              },
+              {
+                "prompt": "Vertical medium shot facing the already open upright trunk, 35mm, soft background, slow pull back. The young woman, dark bob, grey sweater, before the open upright Monogram wardrobe trunk. She hangs her wool coat on a hanger beside a faded rose silk dress. The hanger swings and settles on the wooden rail. Wooden hangers, small brass-handled drawers, rose silk dress, dormer window. SFX: hanger clack on wooden rail, her soft exhale. Ambient: distant church bell. No music. Camera: slow pull back.",
+                "duration": 5
+              }
+            ]
+          },
+          "result": {
+            "video_url": "https://v3b.fal.media/files/b/0ab44c0d/VJaww_gRaRBoFeqPVwCPc_output.mp4"
+          }
+        }
+      ],
+      "outputs": {
+        "ok": true,
+        "local_path": "/Users/nathan/dev/hackathons/no-slop/outputs/hidden-01-louis-vuitton/runs/20261128-153112/videos/p05r__kling-v4.mp4"
+      },
       "started_at": "2026-11-28T15:42:14.999Z",
-      "start_ms": 662875
+      "start_ms": 662875,
+      "duration_ms": 581379,
+      "cost_usd": 2.355,
+      "cost_estimated": true,
+      "status": "ok"
+    },
+    {
+      "id": "step-18",
+      "name": "judge-videos",
+      "model": null,
+      "inputs": {
+        "judge": "prompt-score-passthrough",
+        "n": 3
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "scored": 3
+      },
+      "started_at": "2026-11-28T15:51:56.386Z",
+      "start_ms": 1244266,
+      "duration_ms": 2,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
+    },
+    {
+      "id": "step-19",
+      "name": "select-final",
+      "model": null,
+      "inputs": {
+        "video_id": "p03r__kling-v4",
+        "score": 8.5
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "prompt": "Concept: A man hauls a Monogram trunk across a dark landing like an expedition, and the journey turns out to be three steps to his neighbour's door, where her own Monogram trunk already waits.\nTwist: His grand trunk journey is three steps across the landing, he only packed slippers for dinner next door, and his neighbour clearly travels the same way. | on screen: shot 3: a fast pull back shows his own lit, open door one metre behind him and a second Monogram trunk parked beside the neighbour's door\nMode: comedy - comic engine: incongruity; premise: Neighbours treat visiting each other across the landing as a grand voyage.; true benefit being joked about: The trunk turns any trip into travel done in style.; turn: The pull back reveals his own door one metre behind him and her matching trunk by her door.; product role: The trunk is what makes three steps a journey worth making, for both neighbours.; button: He stands in velvet slippers beside the two trunks and knocks politely.\n[Shot 1 \u00b7 0-5s \u00b7 hook] Low angle at floor level, 24mm, shallow depth of field, fast tracking backward. Man in black suit dragging a brown-and-gold Monogram steamer trunk, brass corners, LV-engraved brass lock. He hauls the trunk toward camera by its leather handle. Dust lifts from the floorboards behind the trunk. Dark Haussmann landing, herringbone floor, oxblood walls, spotlight pool. Single hard overhead spotlight, deep black falloff; palette: oxblood red, brass gold, black. SFX: trunk scraping wood, heavy footsteps, floorboards creaking. No music. Trunk keeps its rigid boxy shape. Camera: fast tracking backward.\n[Shot 2 \u00b7 5-10s \u00b7 proof \u00b7 cut] Macro on lock and lid, 100mm, rack focus to interior, slow push-in. Man's hand on LV-engraved brass lock of brown-and-gold Monogram trunk, oxblood lining. He clicks the lock and lifts the lid. A single pair of black velvet slippers is revealed, neatly packed. Oxblood lining, brass hinges, spotlight glow, black shadows. Single hard overhead spotlight, deep black falloff; palette: oxblood red, brass gold, black. SFX: crisp lock click, slow hinge creak. Ambient: hush of an empty stairwell. No music. Brass lock shows only the LV shape, no text. Camera: slow push-in.\n[Shot 3 \u00b7 10-15s \u00b7 payoff \u00b7 cut] Wide eye-level, 28mm, deep depth of field, fast pull back. Man in black suit and velvet slippers beside his open brown-and-gold Monogram trunk. He knocks on the oxblood door in front of him. Reveals his own lit open door behind him, and a matching Monogram trunk beside hers. Tiny landing, two facing oxblood doors, brass knockers, spotlight. Single hard overhead spotlight, deep black falloff; palette: oxblood red, brass gold, black. SFX: three polite knocks, slipper shuffle. Ambient: muffled dinner chatter behind door. No music. Final frame: Man waiting at the closed door between two Monogram trunks, dark empty wall on the right third for the title. Doors carry plain brass knockers, no numbers or text. Camera: fast pull back."
+      },
+      "started_at": "2026-11-28T15:51:56.391Z",
+      "start_ms": 1244271,
+      "duration_ms": 1,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
     }
-  ]
+  ],
+  "running": [
+    {
+      "id": "step-20",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:51:56.399Z",
+      "start_ms": 1244280
+    },
+    {
+      "id": "step-21",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:51:56.557Z",
+      "start_ms": 1244437
+    },
+    {
+      "id": "step-22",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:51:56.772Z",
+      "start_ms": 1244653
+    }
+  ],
+  "spend": {
+    "run_id": "20261128-153112",
+    "brief": "hidden-01-louis-vuitton",
+    "llm_usd": 0.9116,
+    "video_usd_est": 7.22
+  }
 }

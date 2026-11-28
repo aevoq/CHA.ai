@@ -669,15 +669,113 @@
       "cost_usd": 0.0,
       "cost_estimated": false,
       "status": "ok"
-    }
-  ],
-  "running": [
+    },
     {
       "id": "step-13",
       "name": "render-p04r__kling-v4-multishot",
       "model": "kling/v4/text-to-video",
+      "inputs": {
+        "prompt_id": "p04r",
+        "model_key": "kling-v4",
+        "mode": "multi-shot",
+        "attempt": 1,
+        "shots": 3,
+        "logo_ref": false,
+        "est_usd": 2.355
+      },
+      "prompt": "Tilt-shift macro, low angle, 100mm, razor-thin focus, tracking. Tiny figure in plain black hoodie, gold owl shape on chest. Sprints up a gold-thread CN Tower embroidered on black fabric. Fabric dimples under each step, loose gold threads twang. Single warm desk lamp raking low from the left, midnight-blue window glow fill. SFX: quick tiny footsteps on cotton, thread twangs. Ambient: muffled bass thud through fabric. No music. Camera: tracking.\nMacro side angle beside the stitched tower pod, 100mm, shallow focus, slow push-in. Same tiny figure, plain black hoodie, gold owl shape on chest, seen from behind. Leans back hauling a thick gold thread over his shoulder like a rope. The thread pulls taut and a new gold-stitched building outline tightens into place. Embroidered CN Tower pod, black cotton weave, stitched window dots, silver needle eye. SFX: thread creaking taut, fabric puckering. Ambient: muffled bass thud. No music. Camera: slow push-in.\nMedium wide, eye level, 35mm, deep focus, slow pull back. Black hoodie with gold-stitched skyline hung on a chair back. Camera pulls back from the stitching to reveal the whole hoodie. The real night Toronto skyline and CN Tower appear through the window behind. Wooden chair, rain-streaked window, distant CN Tower, black headphones on the seat. SFX: rain ticking on glass, faint bass hum from the headphones. Ambient: quiet room. No music. Camera: slow pull back.",
+      "tool_calls": [
+        {
+          "tool": "kling/v4/text-to-video",
+          "arguments": {
+            "duration": 15,
+            "aspect_ratio": "9:16",
+            "resolution": "720p",
+            "multi_prompt": [
+              {
+                "prompt": "Tilt-shift macro, low angle, 100mm, razor-thin focus, tracking. Tiny figure in plain black hoodie, gold owl shape on chest. Sprints up a gold-thread CN Tower embroidered on black fabric. Fabric dimples under each step, loose gold threads twang. Single warm desk lamp raking low from the left, midnight-blue window glow fill. SFX: quick tiny footsteps on cotton, thread twangs. Ambient: muffled bass thud through fabric. No music. Camera: tracking.",
+                "duration": 5
+              },
+              {
+                "prompt": "Macro side angle beside the stitched tower pod, 100mm, shallow focus, slow push-in. Same tiny figure, plain black hoodie, gold owl shape on chest, seen from behind. Leans back hauling a thick gold thread over his shoulder like a rope. The thread pulls taut and a new gold-stitched building outline tightens into place. Embroidered CN Tower pod, black cotton weave, stitched window dots, silver needle eye. SFX: thread creaking taut, fabric puckering. Ambient: muffled bass thud. No music. Camera: slow push-in.",
+                "duration": 5
+              },
+              {
+                "prompt": "Medium wide, eye level, 35mm, deep focus, slow pull back. Black hoodie with gold-stitched skyline hung on a chair back. Camera pulls back from the stitching to reveal the whole hoodie. The real night Toronto skyline and CN Tower appear through the window behind. Wooden chair, rain-streaked window, distant CN Tower, black headphones on the seat. SFX: rain ticking on glass, faint bass hum from the headphones. Ambient: quiet room. No music. Camera: slow pull back.",
+                "duration": 5
+              }
+            ]
+          },
+          "result": {
+            "video_url": "https://v3b.fal.media/files/b/0ab44c29/OymCTjQhRHmgG6i13NZND_output.mp4"
+          }
+        }
+      ],
+      "outputs": {
+        "ok": true,
+        "local_path": "/Users/nathan/dev/hackathons/no-slop/outputs/hidden-03-drake/runs/20261128-153112/videos/p04r__kling-v4.mp4"
+      },
       "started_at": "2026-11-28T15:42:32.476Z",
-      "start_ms": 680353
+      "start_ms": 680353,
+      "duration_ms": 829723,
+      "cost_usd": 2.355,
+      "cost_estimated": true,
+      "status": "ok"
+    },
+    {
+      "id": "step-14",
+      "name": "judge-videos",
+      "model": null,
+      "inputs": {
+        "judge": "prompt-score-passthrough",
+        "n": 1
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "scored": 1
+      },
+      "started_at": "2026-11-28T15:56:22.200Z",
+      "start_ms": 1510082,
+      "duration_ms": 1,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
+    },
+    {
+      "id": "step-15",
+      "name": "select-final",
+      "model": null,
+      "inputs": {
+        "video_id": "p04r__kling-v4",
+        "score": 8.9
+      },
+      "prompt": null,
+      "tool_calls": [],
+      "outputs": {
+        "prompt": "Concept: The night skyline is gold embroidery on a giant black hoodie, and one tiny figure is stitching a new tower into it.\nTwist: The Toronto skyline is embroidered on the back of a hoodie, and a tiny guy is up late stitching his own tower into it. | on screen: shot 2: the tiny figure hauls a thick gold thread like a rope, and a new gold-stitched building outline tightens into place beside the CN Tower\nMode: object_only - hero object: black hoodie with gold-thread Toronto skyline and gold owl embroidery; signature feature: gold-stitched CN Tower silhouette on black cotton; object approach: product_as_world; transformation or reveal: embroidered skyline gains a new tower, revealed as a hoodie by a window\n[Shot 1 \u00b7 0-5s \u00b7 hook] Tilt-shift macro, low angle, 100mm, razor-thin focus, tracking. Tiny figure in plain black hoodie, gold owl shape on chest. Sprints up a gold-thread CN Tower embroidered on black fabric. Fabric dimples under each step, loose gold threads twang. Gold-stitched Toronto skyline, satin-stitch window dots, black cotton weave, midnight-blue thread lake. Single warm desk lamp raking low from the left, midnight-blue window glow fill; palette: matte black, embroidery gold, midnight blue, warm amber. SFX: quick tiny footsteps on cotton, thread twangs. Ambient: muffled bass thud through fabric. No music. Keep the figure tiny against thick visible thread. Camera: tracking.\n[Shot 2 \u00b7 5-10s \u00b7 proof \u00b7 cut] Macro side angle beside the stitched tower pod, 100mm, shallow focus, slow push-in. Same tiny figure, plain black hoodie, gold owl shape on chest, seen from behind. Leans back hauling a thick gold thread over his shoulder like a rope. The thread pulls taut and a new gold-stitched building outline tightens into place. Embroidered CN Tower pod, black cotton weave, stitched window dots, silver needle eye. Single warm desk lamp raking low from the left, midnight-blue window glow fill; palette: matte black, embroidery gold, midnight blue, warm amber. SFX: thread creaking taut, fabric puckering. Ambient: muffled bass thud. No music. Simple figure, back to camera; new building a plain gold outline. Camera: slow push-in.\n[Shot 3 \u00b7 10-15s \u00b7 payoff \u00b7 cut] Medium wide, eye level, 35mm, deep focus, slow pull back. Black hoodie with gold-stitched skyline hung on a chair back. Camera pulls back from the stitching to reveal the whole hoodie. The real night Toronto skyline and CN Tower appear through the window behind. Wooden chair, rain-streaked window, distant CN Tower, black headphones on the seat. Single warm desk lamp raking low from the left, midnight-blue window glow fill; palette: matte black, embroidery gold, midnight blue, warm amber. SFX: rain ticking on glass, faint bass hum from the headphones. Ambient: quiet room. No music. Final frame: Hoodie lower right, CN Tower in the window, clean dark wall space upper left for the title. Keep the stitched skyline sharp on the hoodie. Camera: slow pull back."
+      },
+      "started_at": "2026-11-28T15:56:22.202Z",
+      "start_ms": 1510084,
+      "duration_ms": 0,
+      "cost_usd": 0.0,
+      "cost_estimated": false,
+      "status": "ok"
     }
-  ]
+  ],
+  "running": [
+    {
+      "id": "step-16",
+      "name": "finish",
+      "model": "openrouter/router/vision + fal-ai/elevenlabs/tts/eleven-v3",
+      "started_at": "2026-11-28T15:56:22.206Z",
+      "start_ms": 1510088
+    }
+  ],
+  "spend": {
+    "run_id": "20261128-153112",
+    "brief": "hidden-03-drake",
+    "llm_usd": 0.9318,
+    "video_usd_est": 2.35
+  }
 }
