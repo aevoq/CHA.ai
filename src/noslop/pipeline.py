@@ -104,7 +104,9 @@ def shortlist(
 ) -> list[PromptCandidate]:
     """Top-k by score, capped per creative lens so the shortlist stays diverse."""
     by_id = {s.prompt_id: s for s in scores}
-    ranked = sorted((c for c in candidates if c.id in by_id), key=lambda c: by_id[c.id].score, reverse=True)
+    # ties (common once critic penalties are applied) go to the judge's own score
+    ranked = sorted((c for c in candidates if c.id in by_id), reverse=True,
+                    key=lambda c: (by_id[c.id].score, by_id[c.id].breakdown.get("weighted_100", 0.0)))
     picked, per_lens = [], Counter()
     for c in ranked:
         if per_lens[c.lens] < max_per_lens:

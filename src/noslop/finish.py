@@ -78,7 +78,7 @@ PLAN_PROMPT = """You are the finishing editor for a short video ad. The image is
 # The clip
 Concept: {concept}
 Video prompt: {prompt}
-Length: {duration:.1f} s. The native soundtrack already has: {audio}
+Length: {duration:.1f} s. The native soundtrack already has: {audio}{dialogue_note}
 
 # Decide
 1. voiceover: ONE short spoken line, at most {max_words} words (it must fit in ~{max_vo:.1f} s and must NOT talk over the
@@ -87,7 +87,8 @@ Length: {duration:.1f} s. The native soundtrack already has: {audio}
    voiceover_spoken: the same line written exactly as a TTS engine should say it - spell out roman numerals, model
    numbers, symbols and abbreviations the way a native speaker would say them (e.g. "K.O. II" -> "K.O. two",
    "EP-133" -> "E P one thirty-three"). Identical to voiceover if nothing needs respelling.
-2. delivery: one ElevenLabs v3 audio tag for the read, e.g. [confident], [softly], [whispers], [excited], [sarcastically].
+2. delivery: one ElevenLabs v3 audio tag for the read, e.g. [confident], [dryly], [warmly], [excited], [sarcastically].
+   The line must be clearly audible over the clip's sound effects: never [whispers], [softly] or anything breathy.
 3. voice: one of {voices}
 4. brand: the brand/product name exactly as it should appear on screen (short).
 5. tagline: max 6 words, or "". It appears under the brand. Must not repeat the voiceover verbatim.
@@ -107,6 +108,18 @@ def vo_target_s(duration: float) -> float:
 
 def vo_max_words(duration: float) -> int:
     return max(4, min(12, int(vo_target_s(duration) * 2.2)))  # ~2.2 words/s for an unhurried ad read
+
+
+def dialogue_start(cand: PromptCandidate, actual_s: float) -> float | None:
+    """If the last shot has spoken dialogue, when it starts (scaled to the real stitched length)."""
+    if len(cand.shots) < 2:
+        return None
+    last = cand.shots[-1]
+    audio = last["scene"].get("audio", "")
+    if "dialogue" not in audio.lower() and '"' not in audio:
+        return None
+    planned = cand.shots[-1]["t1"] or actual_s
+    return last["t0"] * actual_s / planned
 
 
 def probe(path: Path) -> tuple[float, int, int, bool]:
@@ -143,7 +156,17 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
     """Transparent full-frame PNG with brand (+ tagline) placed in the requested area."""
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    brand_f, tag_f = _font(max(18, int(h * 0.095)), "Bold"), _font(max(12, int(h * 0.045)), "Medium")
+    # size from the short side (vertical video!), then shrink until the block fits the frame width
+    side = min(w, h)
+    brand_px, tag_px = int(side * 0.12), int(side * 0.055)
+    max_w = w - 2 * int(side * 0.07)
+    while True:
+        brand_f, tag_f = _font(max(14, brand_px), "Bold"), _font(max(10, tag_px), "Medium")
+        widest = max(draw.textbbox((0, 0), t, font=f)[2] for t, f in
+                     [(plan.brand, brand_f)] + ([(plan.tagline, tag_f)] if plan.tagline else []))
+        if widest <= max_w or brand_px <= 14:
+            break
+        brand_px, tag_px = int(brand_px * 0.92), int(tag_px * 0.92)
     fg = (255, 255, 255, 255) if plan.text_color != "dark" else (20, 20, 20, 255)
     shadow = (0, 0, 0, 140) if plan.text_color != "dark" else (255, 255, 255, 120)
     lines = [(plan.brand, brand_f)] + ([(plan.tagline, tag_f)] if plan.tagline else [])
@@ -173,7 +196,8 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
     img.save(dest)
 
 
-def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest: Path) -> dict:
+def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest: Path,
+            vo_end_by: float | None = None) -> dict:
     """ffmpeg: optional freeze-extend, card fade-in, VO over ducked native audio."""
     dur, _, _, has_audio = probe(video)
     tempo = min(MAX_TEMPO, max(1.0, vo_len / vo_target_s(dur))) if vo else 1.0
@@ -181,6 +205,8 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     hook_end = min(2.0, dur * 0.3)  # let the opening hook play without VO...
     max_freeze = 1.0  # ...unless that would hold the last frame longer than this; then start earlier
     vo_start = max(0.5, min(max(hook_end, dur - vo_len - 0.4), dur + max_freeze - vo_len - 0.4)) if vo else 0.0
+    if vo and vo_end_by is not None:  # the clip has its own dialogue later: finish the VO before it starts
+        vo_start = max(0.3, min(vo_start, vo_end_by - vo_len - 0.2))
     total = max(dur, vo_start + vo_len + 0.4) if vo else dur
     pad = max(0.0, total - dur)
     card_t = max(0.0, total - CARD_S)
@@ -210,10 +236,12 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     if vo_i is not None:
         s, e = vo_start - 0.15, vo_start + vo_len + 0.15
         f.append(f"{native}aresample=44100,apad=whole_dur={total:.3f},"
-                 f"volume=volume='if(between(t,{s:.3f},{e:.3f}),0.3,1)':eval=frame[a0]")
-        f.append(f"[{vo_i}:a]aresample=44100,atempo={tempo:.3f},adelay={int(vo_start * 1000)}:all=1,"
-                 f"apad=whole_dur={total:.3f}[a1]")
-        f.append("[a0][a1]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[a]")
+                 f"volume=volume='if(between(t,{s:.3f},{e:.3f}),0.22,1)':eval=frame[a0]")
+        # TTS comes back mono and at whatever level the voice/delivery gives: make it stereo and broadcast-loud
+        f.append(f"[{vo_i}:a]aresample=44100,pan=stereo|c0=c0|c1=c0,loudnorm=I=-16:TP=-1.5:LRA=7,aresample=44100,"
+                 f"atempo={tempo:.3f},adelay={int(vo_start * 1000)}:all=1,apad=whole_dur={total:.3f}[a1]")
+        f.append("[a0][a1]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,"
+                 "aresample=44100,alimiter=limit=0.95[a]")
     else:
         f.append(f"{native}aresample=44100,apad=whole_dur={total:.3f}[a]")
 
@@ -222,14 +250,18 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dest)]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return {"duration_in": round(dur, 3), "duration_out": round(total, 3), "freeze_pad_s": round(pad, 3),
-            "vo_start_s": round(vo_start, 3), "vo_tempo": round(tempo, 3), "card_from_s": round(card_t, 3)}
+            "vo_start_s": round(vo_start, 3), "vo_tempo": round(tempo, 3), "vo_end_by_s": vo_end_by,
+            "card_from_s": round(card_t, 3)}
 
 
 async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, duration: float, st) -> FinishPlan:
     frame_url = await fal_client.upload_file_async(last_frame)
     prompt = PLAN_PROMPT.format(
         brief=brief.text, concept=cand.concept, prompt=cand.prompt, duration=duration,
-        audio=" | ".join(sh["scene"].get("audio", "") for sh in cand.shots) or cand.scene.get("audio", "unknown"), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
+        audio=" | ".join(sh["scene"].get("audio", "") for sh in cand.shots) or cand.scene.get("audio", "unknown"),
+        dialogue_note=(f"\nThe last shot has its own spoken punchline from about {dialogue_start(cand, duration):.0f} s - "
+                       f"the voice-over will play BEFORE it, so it must not repeat or step on that line."
+                       if dialogue_start(cand, duration) is not None else ""), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
         voices=", ".join(f"{k} ({v})" for k, v in VOICES.items()), positions=", ".join(POSITIONS),
     )
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": [frame_url], "reasoning": True, "max_tokens": 4000}
@@ -247,7 +279,8 @@ async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, dur
 
 
 async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
-    text = f"{plan.delivery} {plan.voiceover_spoken or plan.voiceover}".strip()
+    delivery = "" if any(w in plan.delivery.lower() for w in ("whisper", "soft", "breath", "quiet")) else plan.delivery
+    text = f"{delivery} {plan.voiceover_spoken or plan.voiceover}".strip()
     args = {"text": text, "voice": plan.voice, "output_format": "mp3_44100_128"}
     res = await fal_client.subscribe_async(TTS, arguments=args, client_timeout=300)
     url = (res.get("audio") or {}).get("url")
@@ -288,7 +321,7 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 if end_card and plan.brand:
                     card = dest.with_name(dest.stem + "_card.png")
                     render_card(plan, w, h, card)
-                timing = compose(raw, card, vo_path, vo_len, dest)
+                timing = compose(raw, card, vo_path, vo_len, dest, vo_end_by=dialogue_start(cand, dur))
             st.output(timing=timing, finished=str(dest))
             print(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.brand!r}/{plan.tagline!r} @ {plan.position}")
             return dest
