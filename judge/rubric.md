@@ -88,6 +88,29 @@ prompt out of the top 2. Still return its scores so the author can see them.
 Score each criterion on its own and keep its anchors separate from the others.
 Don't let a strong score on one inflate another (the halo effect).
 
+### Scoring calibration (strict)
+
+This judge is deliberately strict. Score against an absolute standard, not against the
+other prompts in the batch, and calibrate so that a **typical competent submission lands
+around 70/100** (mostly 3s and 4s). Most AI-written prompts are competent, not excellent.
+
+- **Start every criterion at 3 and move only on evidence.** Raise or lower a score only
+  for something you can point to or quote in the prompt. If you can't quote it, it isn't there.
+- **A 4 needs a specific, quotable reason** that meets the 4 anchor in full, not "mostly".
+- **A 5 is rare** (roughly 1 in 10 criterion scores at most). Give it only when you can't
+  name anything that would make the prompt better on that criterion.
+- **When in doubt between two scores, give the lower one.**
+- **Describing is not directing.** Adjectives, mood words and promises ("dynamic",
+  "seamless", "captivating") earn nothing; only concrete actions, shots, timings and
+  sounds do.
+- **Penalise what the prompt leaves to chance.** If a key beat (hook, product moment,
+  ending) is implied rather than directed, score as if the model will get it wrong.
+- **Expected spread for a typical batch:** median ≈ 70, strong prompts 78–86, 90+ only for
+  genuinely exceptional work, weak but valid prompts 45–60. If your scores cluster in the
+  80s, you are being too generous: re-check your 4s and 5s.
+- **Don't shift scores uniformly to hit the number.** If a batch is genuinely strong or weak,
+  justified scores stand; the target describes typical work, not a quota.
+
 ### A. Originality (weight 20)
 How far does the concept sit from the slop baseline?
 
@@ -177,6 +200,9 @@ Tie-breaks, in order: higher **C (Brief fit)** → higher **A (Originality)** �
 
 For every prompt give:
 
+- **score_reasons**: for each of the six criteria, one or two sentences saying *why it got
+  that exact score and not one higher*, pointing to or quoting the prompt (e.g. "F 3: the
+  end card asks for in-scene text 'JUST DO IT' to be rendered; one risky element")
 - **strengths**: 1–3 specific points, each quoting or pointing to the part of the prompt it refers to
 - **failures**: 1–3 specific points, each naming the criterion it costs (e.g. "E: no camera direction for the reveal shot")
 - **slop_markers**: any baseline clichés found, as a list (empty if none)
@@ -201,6 +227,25 @@ Reasons must be specific to that prompt. "Could be more creative" is not a reaso
 
 ---
 
+## Step 6: Coach the highest scorers
+
+The highest-scoring qualifying prompts (the top 2 picks plus the next best, 3 by default)
+get extra care: a detailed improvement plan aimed at the points they lost.
+
+- **keep**: the elements that work and must survive any revision, quoted
+- **priority_fixes**: 2–4 changes, ordered by how many weighted points they would win back.
+  Each names the criterion, quotes the problem, says what to change, and gives an
+  **example rewrite** of the affected line(s) in the prompt's own style
+- **beat_plan**: a revised, timed beat outline (e.g. "0–2s: …") showing how the improved
+  prompt would run
+- **model_risks**: what a current video model is likely to get wrong, and how to route around it
+- **projected_scores**: the six scores you'd expect after the fixes, judged as strictly as before
+
+Coaching is advice only. The winning prompts are still returned exactly as submitted;
+improvements appear only in the feedback files.
+
+---
+
 ## Output format
 
 Return **one JSON object** and nothing else:
@@ -219,6 +264,7 @@ Return **one JSON object** and nothing else:
       "hard_fails": [],
       "scores": { "originality": 4, "surprise": 3, "brief_fit": 5, "ad_strength": 4, "directability": 4, "feasibility": 3 },
       "weighted": 77,
+      "score_reasons": { "originality": "...", "surprise": "...", "brief_fit": "...", "ad_strength": "...", "directability": "...", "feasibility": "..." },
       "strengths": ["..."],
       "failures": ["..."],
       "slop_markers": [],
@@ -267,3 +313,15 @@ Fix: <fix>
 
 If fewer than 2 prompts qualify, write only the files for those that do, and put
 `no_winner_reason` at the top of `best_report.txt`.
+
+## Feedback files (Markdown)
+
+Alongside the files above, the pipeline writes human-readable feedback as Markdown in
+`feedback/`:
+
+- **`feedback/index.md`**: brief summary, slop baseline, calibration (batch median vs the
+  ~70 target), guidance applied, and a leaderboard linking to each prompt's feedback.
+- **`feedback/<prompt>.md`** for every prompt: its status (winner, qualified, skipped as a
+  near-duplicate, excluded, disqualified), a score table with the reason for each criterion,
+  strengths, failures, slop markers and the fix. Coached prompts (Step 6) also get the full
+  improvement plan.

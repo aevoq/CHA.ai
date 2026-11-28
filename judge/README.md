@@ -14,7 +14,7 @@ No dependencies beyond Python 3.10+.
 
 ```bash
 python -m judge --brief briefs/02-nike.md --prompts path/to/prompts/ --out outputs/judge/nike
-# --prompts accepts folders (all *.txt inside) and/or individual files
+# --prompts accepts folders (all *.txt and *.md inside, except README*) and/or individual files
 # --provider gemini|fal overrides JUDGE_PROVIDER
 # --guidance notes.md   optional judging guidance (see below)
 ```
@@ -44,6 +44,22 @@ from judge import run_judge
 result = run_judge("briefs/02-nike.md", ["prompts/"], "outputs/judge/nike")
 ```
 
+## Strict scoring
+
+The rubric's calibration section makes the judge strict: scores need evidence quoted from the
+prompt, 5s are rare, and doubt means the lower score. A typical competent prompt should land
+around **70/100**. If a batch of 4 or more comes back with a median more than 8 points off
+the target, the judge re-checks its scores once (`JUDGE_TARGET_MEDIAN`,
+`JUDGE_CALIBRATION_TOLERANCE`, `JUDGE_RECALIBRATE=0` or `--no-recalibrate` to turn it off).
+
+## Feedback and coaching
+
+Every prompt gets a Markdown feedback file with a reason for each criterion score. The top 3
+qualifying scorers (`JUDGE_COACH_TOP`, `--coach-top`, 0 = off) also get a full improvement
+plan from one extra LLM call: what to keep, prioritised fixes with example rewrites, a revised
+timed beat plan, model risks with workarounds, and projected scores. Coaching is advice only;
+`best_*.txt` stay exact copies.
+
 ## Outputs (in `--out`)
 
 | File | Contents |
@@ -51,6 +67,8 @@ result = run_judge("briefs/02-nike.md", ["prompts/"], "outputs/judge/nike")
 | `best_1.txt`, `best_2.txt` | Winning prompts, byte-for-byte copies of the submitted files |
 | `judge_result.json` | Rubric output JSON (every prompt, scores, reasons, top2) |
 | `best_report.txt` | Human-readable summary of the winners |
+| `feedback/index.md` | Leaderboard, calibration, winners, slop baseline, links to each prompt's feedback |
+| `feedback/<prompt>.md` | Per-prompt feedback: score table with reasons, strengths, failures, fix; full improvement plan for the top scorers |
 | `judge_trace.json` | System/user prompts, raw LLM output and timings, for `traces.json` |
 
 ## How it splits the work
