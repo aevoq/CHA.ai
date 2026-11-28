@@ -51,6 +51,8 @@ class RunConfig:
     multishot: bool = True  # models with native multi-shot (Kling) render the storyboard in one call
     chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
     recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
+    finish_all: bool = False  # finish every rendered video (final.mp4, final_2.mp4, ...), not just the winner
+    rejudge: bool = False  # re-judge revisions against originals (one more judge call, ~1 min)
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
     music: str | None = "elevenlabs"  # music model (noslop.music.MODELS) or None
     music_file: Path | None = None  # use this track instead of generating one
@@ -277,12 +279,12 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             first_ids = [c.id for c in top]
             top, scores, rev_report = await revise_shortlist(
                 judge_brief, top, scores, prompt_judge, tracer, brief_read_block=br_block,
-                product_description=ref.description if ref else "", model=cfg.llm_model)
+                product_description=ref.description if ref else "", model=cfg.llm_model, rejudge=cfg.rejudge)
             score_by_id = {s.prompt_id: s for s in scores}
             _dump(run_dir / "prompt_scores.json", scores)
             (run_dir / "revisions.json").write_text(json.dumps(rev_report, indent=2), encoding="utf-8")
             kept = sum(1 for c in top if c.id not in first_ids)
-            say(f"3b. revised from judge feedback: {kept}/{len(top)} revisions beat their original"
+            say(f"3b. revised from judge feedback: {kept}/{len(top)} revisions used"
                 + ("" if "skipped" not in rev_report else f" (skipped: {rev_report['skipped']})") + ":")
         _dump(run_dir / "shortlist.json", top)
         save_concept_history(brief_dir, run_id, top)
@@ -338,31 +340,52 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         st.output(prompt=next(c.prompt for c in top if c.id == winner.prompt_id))
     say(f"5. winner {winner.id} (score {best.score:.2f})")
 
-    # 6. finish: voice-over + end card (falls back to the raw clip on any failure)
-    raw = run_dir / "final_raw.mp4"
-    shutil.copyfile(winner.local_path, raw)
-    final = run_dir / "final.mp4"
-    if cfg.voiceover or cfg.end_card:
-        n_steps = len(tracer.doc["steps"])
-        made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
+    # 6. finish: music, voice-over / jingle and end card (falls back to the raw clip on any failure).
+    # --finish-all finishes every rendered video (hidden briefs can ask for several per brief), best first.
+    ranked = sorted((s_ for s_ in vscores if s_.video_id in by_id),
+                    key=lambda s_: (-s_.score, model_rank.get(by_id[s_.video_id].model_key, 99)))
+    to_finish = [by_id[s_.video_id] for s_ in ranked] if cfg.finish_all else [winner]
+    n_steps = len(tracer.doc["steps"])
+
+    async def finish_one(i: int, v) -> Path:
+        tag = "" if i == 0 else f"_{i + 1}"
+        raw_i, final_i = run_dir / f"final{tag}_raw.mp4", run_dir / f"final{tag}.mp4"
+        shutil.copyfile(v.local_path, raw_i)
+        if not (cfg.voiceover or cfg.end_card):
+            shutil.copyfile(raw_i, final_i)
+            return final_i
+        made = await finish(brief, next(c for c in top if c.id == v.prompt_id), raw_i, final_i, tracer,
                             voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block,
                             music=cfg.music, music_file=cfg.music_file, vocals=cfg.vocals,
                             logo=find_logo(brief_dir / "product") if cfg.use_product_ref else None)
-        if made == raw:
-            shutil.copyfile(raw, final)
+        if made == raw_i:
+            shutil.copyfile(raw_i, final_i)
+        return final_i
+
+    finals = await asyncio.gather(*(finish_one(i, v) for i, v in enumerate(to_finish)))
+    raw, final = run_dir / "final_raw.mp4", finals[0]
+    if cfg.voiceover or cfg.end_card:
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])
         _append_spend(cfg.outputs_dir, {"run_id": run_id, "brief": brief.slug, "stage": "finish",
                                         "llm_usd": round(finish_usd, 4), "video_usd_est": 0.0})
         sp = tracer.doc.get("spend") or {}
-        sp["finish_usd"] = round(finish_usd, 4)  # music, voice-over and the finishing vision call
+        sp["finish_usd"] = round(finish_usd, 4)  # music, voice-over and the finishing vision calls
         sp["total_usd"] = round(sp.get("llm_usd", 0) + sp.get("video_usd_est", 0) + finish_usd, 4)
         tracer.doc["spend"] = sp
-    else:
-        shutil.copyfile(raw, final)
 
-    # promote to the canonical submission location outputs/<slug>/{final.mp4,traces.json}
+    # promote to the canonical submission location outputs/<slug>/{final.mp4, final_2.mp4, ..., traces.json}
+    for old in brief_dir.glob("final_*.mp4"):
+        old.unlink()
     canonical = brief_dir / "final.mp4"
     shutil.copyfile(final, canonical)
+    extra = []
+    for i, f in enumerate(finals[1:], start=2):
+        shutil.copyfile(f, brief_dir / f"final_{i}.mp4")
+        extra.append(_rel(brief_dir / f"final_{i}.mp4"))
+    tracer.doc["output_videos"] = [_rel(canonical)] + extra
+    tracer.doc["output_video_prompts"] = [v.prompt_id for v in to_finish]
+    if extra:
+        say(f"   also finished: {', '.join(extra)}")
     tracer.finish(_rel(canonical))
     shutil.copyfile(run_dir / "traces.json", brief_dir / "traces.json")
     say(f"   final -> {canonical}  (raw clip: {_rel(raw)}); total spend so far ${total_spent(cfg.outputs_dir):.2f}")

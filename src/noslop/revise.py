@@ -95,7 +95,8 @@ async def _revise_one(c: PromptCandidate, sc: PromptScore, brief: Brief, tracer:
 
 async def revise_shortlist(brief: Brief, top: list[PromptCandidate], scores: list[PromptScore], prompt_judge,
                            tracer: Tracer, *, brief_read_block: str = "", product_description: str = "",
-                           model: str | None = None) -> tuple[list[PromptCandidate], list[PromptScore], dict]:
+                           model: str | None = None, rejudge: bool = False
+                           ) -> tuple[list[PromptCandidate], list[PromptScore], dict]:
     """Returns (new shortlist, scores for everything judged incl. revisions, report)."""
     by_id = {s.prompt_id: s for s in scores}
     product_block = (f"# Product reference photo\nA real photo of the product is given to the video model. In the "
@@ -109,6 +110,19 @@ async def revise_shortlist(brief: Brief, top: list[PromptCandidate], scores: lis
         revs = [r for r in revs if isinstance(r, PromptCandidate)]
         if not revs:
             return [], []
+        if not rejudge:
+            # one round of revision, then build: no second judge call. Free safeguard: the rule-based critic -
+            # a revision that breaks more rules than its original is dropped.
+            out_scores = []
+            for r in revs:
+                o = next(c for c in top if c.id == r.id[:-1])
+                if len(critic.check(r)) > len(critic.check(o)):
+                    continue
+                base = by_id[o.id]
+                out_scores.append(PromptScore(prompt_id=r.id, score=base.score,
+                                              breakdown={**base.breakdown, "revised_from": 0.0},
+                                              notes=f"revision of {o.id} (not re-judged) | {base.notes}"))
+            return [r for r in revs if any(s_.prompt_id == r.id for s_ in out_scores)], out_scores
         # judge originals and revisions side by side: same call, same scale; no coaching or recalibration
         overrides = {"coach_top": 0, "recalibrate": False, "stage": "rejudge"}
         saved = {k: getattr(prompt_judge, k) for k in overrides if hasattr(prompt_judge, k)}
@@ -134,11 +148,13 @@ async def revise_shortlist(brief: Brief, top: list[PromptCandidate], scores: lis
     new_by_id = {s.prompt_id: s for s in rescored}
     rev_by_orig = {r.id[:-1]: r for r in revs}
     out, report = [], {}
-    with tracer.step("revise-select", inputs={"rule": "keep the revision only if it scores higher, same judge call"}) as st:
+    rule = ("keep the revision only if it scores higher, same judge call" if rejudge else
+            "one round: use the revision unless the rule-based critic finds more problems than in the original")
+    with tracer.step("revise-select", inputs={"rule": rule}) as st:
         for c in top:
             r = rev_by_orig.get(c.id)
-            o_sc, r_sc = new_by_id.get(c.id), new_by_id.get(r.id) if r else None
-            keep_rev = bool(r and r_sc and (o_sc is None or r_sc.score > o_sc.score))
+            o_sc, r_sc = new_by_id.get(c.id) or by_id.get(c.id), new_by_id.get(r.id) if r else None
+            keep_rev = bool(r and r_sc and (not rejudge or o_sc is None or r_sc.score > o_sc.score))
             report[c.id] = {"original": o_sc.score if o_sc else None, "revision": r_sc.score if r_sc else None,
                             "revised_id": r.id if r else None, "kept": r.id if keep_rev else c.id}
             out.append(r if keep_rev else c)

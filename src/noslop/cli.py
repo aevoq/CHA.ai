@@ -50,6 +50,11 @@ def main() -> None:
     ap.add_argument("--recalibrate", action="store_true",
                     help="let the judge re-check scores when the batch median is far from 70 (+~2 min; rarely "
                          "changes the ranking)")
+    ap.add_argument("--finish-all", action="store_true",
+                    help="finish every rendered video (outputs/<brief>/final.mp4, final_2.mp4, ...) - use with -k N "
+                         "when a brief needs N videos")
+    ap.add_argument("--rejudge", action="store_true",
+                    help="re-judge revisions against their originals and keep the higher (one more judge call)")
     ap.add_argument("--no-revise", action="store_true",
                     help="skip revising the shortlist from the judge's feedback (saves ~3 min and ~$0.50)")
     ap.add_argument("--music", default="elevenlabs", choices=["elevenlabs", "lyria", "cassette", "none"],
@@ -92,6 +97,8 @@ def main() -> None:
         voiceover=not a.no_voiceover,
         end_card=not a.no_endcard,
         revise=not a.no_revise,
+        finish_all=a.finish_all,
+        rejudge=a.rejudge,
         chain_shots=a.chain_shots,
         multishot=not a.no_multishot,
         recalibrate=a.recalibrate,
