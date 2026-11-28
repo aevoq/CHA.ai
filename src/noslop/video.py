@@ -47,7 +47,7 @@ class VideoModel:
     def ref_label(self, i: int) -> str:
         """How the prompt refers to reference image i (1-based) on this endpoint."""
         if not self.ref_name:
-            return ["The first reference image", "The second reference image"][i - 1]
+            return ["The first reference image", "The second reference image", "The third reference image"][i - 1]
         return self.ref_name.replace("1", str(i))
 
     def endpoint_for(self, ref_url: str | None) -> str:
@@ -69,15 +69,24 @@ class VideoModel:
                    for x in parts)
 
     def shot_call(self, sc: PromptCandidate, quality: str, transition: str, product_url: str | None,
-                  prev_frame_url: str | None) -> tuple[str, dict, str]:
+                  prev_frame_url: str | None, logo_url: str | None = None) -> tuple[str, dict, str]:
         """(endpoint, arguments, mode) for one storyboard shot."""
         a = self.build(sc, self.tiers[quality])
         keep = "keep its shape, colours, materials and details faithful to the reference"
+        logo_line = ("shows the brand's mark: wherever the brand mark appears on the product or clothing, draw exactly "
+                     "this shape (never invent another logo, and don't show this image itself).")
         if transition == "continue" and prev_frame_url:
-            if self.ref_start_field and self.ref_endpoint and product_url:
-                a["prompt"] = (f"{self.ref_label(1)} shows the exact product - {keep}. Start exactly from the given "
-                               f"first frame and continue the action seamlessly. " + a["prompt"])
-                a[self.ref_field], a[self.ref_start_field] = [product_url], prev_frame_url
+            if self.ref_start_field and self.ref_endpoint and (product_url or logo_url):
+                refs, lines = [], []
+                if product_url:
+                    refs.append(product_url)
+                    lines.append(f"{self.ref_label(len(refs))} shows the exact product - {keep}.")
+                if logo_url:
+                    refs.append(logo_url)
+                    lines.append(f"{self.ref_label(len(refs))} {logo_line}")
+                a["prompt"] = (" ".join(lines) + " Start exactly from the given first frame and continue the action "
+                               "seamlessly. " + a["prompt"])
+                a[self.ref_field], a[self.ref_start_field] = refs, prev_frame_url
                 return self.ref_endpoint, a, "ref+start"
             if self.i2v_endpoint:
                 a["prompt"] = "Continue seamlessly from the start frame; keep the product exactly as shown. " + a["prompt"]
@@ -85,11 +94,14 @@ class VideoModel:
                     a.pop(k, None)
                 a[self.i2v_field] = prev_frame_url
                 return self.i2v_endpoint, a, "i2v"
-        if self.ref_endpoint and (product_url or prev_frame_url):
+        if self.ref_endpoint and (product_url or prev_frame_url or logo_url):
             refs, lines = [], []
             if product_url:
                 refs.append(product_url)
                 lines.append(f"{self.ref_label(len(refs))} shows the exact product - {keep}.")
+            if logo_url:
+                refs.append(logo_url)
+                lines.append(f"{self.ref_label(len(refs))} {logo_line}")
             if prev_frame_url and transition != "first":
                 refs.append(prev_frame_url)
                 lines.append(f"{self.ref_label(len(refs))} is the previous shot: keep the same character, setting, "
@@ -248,52 +260,97 @@ def stitch(parts: list[Path], transitions: list[str], dest: Path) -> float:
     return total
 
 
+async def _render_shot(c: PromptCandidate, m: VideoModel, sh: dict, transition: str, out_dir: Path, tracer: Tracer,
+                       quality: str, ref_url: str | None, logo_url: str | None, prev_frame_url: str | None,
+                       sem: asyncio.Semaphore) -> tuple[Path | None, dict, str | None]:
+    """One shot, one retry. Returns (local mp4 or None, shot info, error)."""
+    vid = f"{c.id}__{m.key}"
+    sc = shot_candidate(c, sh)
+    dest = out_dir / f"{vid}_shot{sh['n']}.mp4"
+    err, url = None, None
+    for attempt in (1, 2):  # failed fal requests aren't billed
+        # the retry drops the logo reference, in case this endpoint rejects the extra image
+        endpoint, args, mode = m.shot_call(sc, quality, transition, ref_url, prev_frame_url,
+                                           logo_url if attempt == 1 else None)
+        async with sem:
+            with tracer.step(f"render-{vid}-shot{sh['n']}", model=endpoint,
+                             inputs={"prompt_id": c.id, "model_key": m.key, "shot": sh["n"], "purpose": sh["purpose"],
+                                     "transition": transition, "planned_transition": sh["transition"], "mode": mode,
+                                     "attempt": attempt, "logo_ref": bool(logo_url) and attempt == 1,
+                                     "est_usd": round(m.cost(sc, quality), 3)},
+                             prompt=args["prompt"]) as st:
+                try:
+                    res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                    url = (res.get("video") or {}).get("url")
+                    if not url:
+                        raise RuntimeError(f"no video url in response keys={list(res)}")
+                    await _download(url, dest)
+                    st.tool_call(endpoint, args, {k: v for k, v in res.items() if k != "video"} | {"video_url": url})
+                    st.output(ok=True, local_path=str(dest))
+                    err = None
+                except Exception as e:
+                    err = f"{type(e).__name__}: {e}"
+                    st.tool_call(endpoint, args, {"error": err})
+                    st.output(ok=False, error=err)
+        if err is None:
+            break
+    info = {"n": sh["n"], "transition": transition, "mode": mode, "endpoint": endpoint, "arguments": args,
+            "video_url": url, "local_path": str(dest)}
+    return (dest if err is None else None), info, err
+
+
 async def _render_storyboard(c: PromptCandidate, m: VideoModel, out_dir: Path, tracer: Tracer, quality: str,
-                             ref_url: str | None, sem: asyncio.Semaphore) -> VideoResult:
-    """Shots in order; each shot after the first is conditioned on the previous shot's last frame."""
+                             ref_url: str | None, sem: asyncio.Semaphore, logo_url: str | None = None,
+                             chain: bool = False) -> VideoResult:
+    """Shot 1 first; every later shot is conditioned on shot 1's last frame (same character, setting, light).
+
+    Default (chain=False): shots 2..n render in PARALLEL from shot 1's last frame - about a third of the wall time
+    of chaining. Shot 2 can still "continue" seamlessly from shot 1; later "continue" shots become cuts.
+    chain=True: the original sequential chain, each shot from the previous shot's last frame.
+    """
     vid = f"{c.id}__{m.key}"
     t0 = time.monotonic()
-    shot_info, parts, prev_frame_url = [], [], None
-    for sh in c.shots:
-        sc = shot_candidate(c, sh)
-        endpoint, args, mode = m.shot_call(sc, quality, sh["transition"], ref_url, prev_frame_url)
-        dest = out_dir / f"{vid}_shot{sh['n']}.mp4"
-        err = None
-        for attempt in (1, 2):  # one retry per shot; failed fal requests aren't billed
-            async with sem:
-                with tracer.step(f"render-{vid}-shot{sh['n']}", model=endpoint,
-                                 inputs={"prompt_id": c.id, "model_key": m.key, "shot": sh["n"], "purpose": sh["purpose"],
-                                         "transition": sh["transition"], "mode": mode, "attempt": attempt,
-                                         "est_usd": round(m.cost(sc, quality), 3)},
-                                 prompt=args["prompt"]) as st:
-                    try:
-                        res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
-                        url = (res.get("video") or {}).get("url")
-                        if not url:
-                            raise RuntimeError(f"no video url in response keys={list(res)}")
-                        await _download(url, dest)
-                        st.tool_call(endpoint, args, {k: v for k, v in res.items() if k != "video"} | {"video_url": url})
-                        st.output(ok=True, local_path=str(dest))
-                        err = None
-                    except Exception as e:
-                        err = f"{type(e).__name__}: {e}"
-                        st.tool_call(endpoint, args, {"error": err})
-                        st.output(ok=False, error=err)
-            if err is None:
-                break
-        if err is not None:
-            return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="storyboard", arguments={},
-                               ok=False, error=f"shot {sh['n']}: {err}", shots=shot_info,
-                               duration_ms=int((time.monotonic() - t0) * 1000))
-        parts.append(dest)
-        shot_info.append({"n": sh["n"], "transition": sh["transition"], "mode": mode, "endpoint": endpoint,
-                          "arguments": args, "video_url": url, "local_path": str(dest)})
-        if sh is not c.shots[-1]:
-            frame = last_frame(dest, out_dir / f"{vid}_shot{sh['n']}_last.png")
-            prev_frame_url = await fal_client.upload_file_async(frame)
+
+    def fail(err: str, info: list[dict]) -> VideoResult:
+        return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="storyboard", arguments={}, ok=False,
+                           error=err, shots=info, duration_ms=int((time.monotonic() - t0) * 1000))
+
+    async def frame_url(part: Path, n: int) -> str:
+        return await fal_client.upload_file_async(last_frame(part, out_dir / f"{vid}_shot{n}_last.png"))
+
+    first, rest = c.shots[0], c.shots[1:]
+    part, info, err = await _render_shot(c, m, first, first["transition"], out_dir, tracer, quality, ref_url,
+                                         logo_url, None, sem)
+    if err:
+        return fail(f"shot {first['n']}: {err}", [info])
+    parts, shot_info, transitions = [part], [info], [first["transition"]]
+    if rest:
+        prev = await frame_url(part, first["n"])
+        if chain:
+            for sh in rest:
+                part, info, err = await _render_shot(c, m, sh, sh["transition"], out_dir, tracer, quality, ref_url,
+                                                     logo_url, prev, sem)
+                shot_info.append(info)
+                if err:
+                    return fail(f"shot {sh['n']}: {err}", shot_info)
+                parts.append(part)
+                transitions.append(sh["transition"])
+                if sh is not rest[-1]:
+                    prev = await frame_url(part, sh["n"])
+        else:
+            eff = [sh["transition"] if k == 0 else "cut" for k, sh in enumerate(rest)]
+            done = await asyncio.gather(*(
+                _render_shot(c, m, sh, t, out_dir, tracer, quality, ref_url, logo_url, prev, sem)
+                for sh, t in zip(rest, eff)))
+            for sh, t, (part, info, err) in zip(rest, eff, done):
+                shot_info.append(info)
+                if err:
+                    return fail(f"shot {sh['n']}: {err}", shot_info)
+                parts.append(part)
+                transitions.append(t)
     final = out_dir / f"{vid}.mp4"
-    with tracer.step(f"stitch-{vid}", inputs={"shots": [str(p) for p in parts]}) as st:
-        total = stitch(parts, [sh["transition"] for sh in c.shots], final)
+    with tracer.step(f"stitch-{vid}", inputs={"shots": [str(p) for p in parts], "transitions": transitions}) as st:
+        total = stitch(parts, transitions, final)
         st.output(local_path=str(final), duration_s=round(total, 3))
     return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="storyboard",
                        arguments={"shots": [x["endpoint"] for x in shot_info]}, ok=True, local_path=str(final),
@@ -309,6 +366,8 @@ async def render_all(
     quality: str = "draft",
     ref_url: str | None = None,
     concurrency: int = 8,
+    logo_url: str | None = None,
+    chain: bool = False,
 ) -> list[VideoResult]:
     sem = asyncio.Semaphore(concurrency)
     total = len(candidates) * len(models)
@@ -318,7 +377,7 @@ async def render_all(
         nonlocal done
         if len(c.shots) > 1:
             try:
-                vr = await _render_storyboard(c, m, out_dir, tracer, quality, ref_url, sem)
+                vr = await _render_storyboard(c, m, out_dir, tracer, quality, ref_url, sem, logo_url, chain)
             except Exception as e:  # stitching/upload problems must not kill the run
                 vr = VideoResult(id=f"{c.id}__{m.key}", prompt_id=c.id, model_key=m.key, endpoint="storyboard",
                                  arguments={}, ok=False, error=f"{type(e).__name__}: {e}")

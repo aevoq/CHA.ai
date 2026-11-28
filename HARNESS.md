@@ -28,13 +28,13 @@ uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 uv run noslop briefs/hidden-1.md briefs/hidden-2.md -k 1 -m kling-v4 --budget 4
 ```
 
-A full run takes about 13 minutes:
-- storyboards: up to 2.5 min, capped by `--batch-timeout`
-- judging: about 2.3 min
-- 3 Kling shots rendered one after another: about 7.5 min
-- finishing: about 15 s
+Speed settings (a full run with revision is about 11 minutes):
+- The product scrape and the brief read run at the same time.
+- Storyboards are written in 10 parallel batches of 2.
+- Rendering: shot 1 renders first, then the remaining shots render **in parallel** from its last frame. Shot 2 can still continue seamlessly from shot 1, but later "continue" shots become cuts. `--chain-shots` restores the slower sequential chain.
+- The judge's median recalibration is off. It shifts every score toward 70 but rarely changes the ranking, and it costs about 2 minutes. `--recalibrate` turns it back on.
 
-Storyboard batches still running after `--batch-timeout` seconds (default 150) are dropped, but the run always waits for at least 3 batches. `--sequential` runs several briefs one after another.
+Storyboard batches still running after `--batch-timeout` seconds (default 150) are dropped, but the run always waits for at least half the batches (minimum 3). `--sequential` runs several briefs one after another.
 
 To re-render prompts from an earlier run without paying for new prompts:
 
@@ -67,7 +67,9 @@ Suggested split: about $30 for development renders (use `-k 3`), and keep **$60 
 
 ## Product reference photo (step 0)
 
-The harness fetches the `URL:` in the brief and collects candidate images from the page's meta tags, JSON-LD and `<img>` tags. It drops tiny and banner-shaped images and collapses duplicates. A vision LLM (`openrouter/router/vision`) then picks the cleanest product shot and describes it. That description goes into prompt generation, and the photo is uploaded to fal storage.
+The harness fetches the `URL:` in the brief and collects candidate images from the page's meta tags, JSON-LD, `<img>` tags and any image links inside its scripts. JavaScript-built sites like nike.com only have them there: that change took nike.com from 1 candidate image to 45. It drops tiny and banner-shaped images and collapses duplicates. A vision LLM (`openrouter/router/vision`) then picks the cleanest product shot and describes it. That description goes into prompt generation, and the photo is uploaded to fal storage.
+
+The vision model also picks a clean **logo** image when there is one, such as the Swoosh on black. It is passed as an extra reference so the model draws the real mark instead of inventing one. If an endpoint rejects the extra image, the retry drops it.
 
 Renders then use each model's **reference-to-video** endpoint, at the same price as text-to-video. The photo guides what the product looks like but is *not* forced as the first frame, so every creative angle still works.
 

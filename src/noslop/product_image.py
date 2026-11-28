@@ -35,18 +35,24 @@ HEADERS = {
     "Accept-Language": "en-GB,en;q=0.9",
 }
 SKIP_URL = re.compile(r"(favicon|sprite|logo|icon|badge|avatar|placeholder|pixel|tracking|\.svg|\.gif)(\b|$|\?)", re.I)
-MAX_CANDIDATES = 10
+MAX_CANDIDATES = 12
+MAX_FETCH = 45  # candidate URLs downloaded per page
+# image URLs anywhere in the page, incl. JSON inside <script> (JS-built sites like nike.com put them there)
+SCRIPT_IMG = re.compile(r'https?:(?:\\?/){2}[^\s"\'<>()\\]+?\.(?:jpe?g|png|webp|avif)(?:\?[^\s"\'<>()\\]*)?', re.I)
 MIN_SIDE = 400
 MAX_BYTES = 15_000_000
 
 
 class ProductRef(BaseModel):
-    source_url: str  # where the image came from
-    fal_url: str  # uploaded copy used by the video models
-    local_path: str
-    width: int
-    height: int
+    source_url: str = ""  # where the image came from ("" = no product photo, logo only)
+    fal_url: str = ""  # uploaded copy used by the video models
+    local_path: str = ""
+    width: int = 0
+    height: int = 0
     description: str  # what the product looks like, fed into prompt generation
+    # brand mark (logo) found on the page, passed as an extra reference so the model doesn't invent one
+    logo_source_url: str = ""
+    logo_fal_url: str = ""
 
 
 class _ImgParser(HTMLParser):
@@ -129,7 +135,9 @@ def extract_candidates(html: str, page_url: str) -> list[str]:
     p = _ImgParser()
     p.feed(html)
     seen, out = set(), []
-    for raw in [*p.meta, *_jsonld_images(p.jsonld), *p.imgs]:
+    unescaped = html.replace("\\u002F", "/").replace("\\/", "/")
+    in_scripts = [m.group(0) for m in SCRIPT_IMG.finditer(unescaped)]
+    for raw in [*p.meta, *_jsonld_images(p.jsonld), *p.imgs, *in_scripts]:
         if not raw:
             continue
         url = urljoin(page_url, raw.strip())
@@ -188,9 +196,13 @@ where the product is small, banners, logos, screenshots of unrelated UI, and peo
 For a brand or service with no single physical product (e.g. a sportswear brand, an app), pick the image that most
 clearly shows its signature product, or answer -1 if none is suitable.
 
+Separately, if one image shows the brand's LOGO / brand mark cleanly and large (e.g. the mark alone on a plain
+background), give its index as logo_index, else -1. It is used only so the video model draws the mark correctly.
+
 Images are numbered 0..{last} in the order given.
-Return ONLY JSON: {{"index": <int or -1>, "reason": "<short>", "description": "<2-3 sentences describing the
-product's physical appearance in the chosen image: shape, materials, colours, distinctive details>"}}"""
+Return ONLY JSON: {{"index": <int or -1>, "logo_index": <int or -1>, "reason": "<short>", "description": "<2-3
+sentences describing the product's physical appearance in the chosen image: shape, materials, colours, distinctive
+details; "" if index is -1>"}}"""
 
 
 async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refresh: bool = False,
@@ -206,6 +218,7 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
     with tracer.step("product-reference", model=VISION, inputs={"page": url, "override": str(override) if override else None}) as st:
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
+            logo = None
             if override is not None:
                 data = override.read_bytes()
                 with Image.open(io.BytesIO(data)) as im:
@@ -223,26 +236,32 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
                         st.output(skipped=f"page returned HTTP {page.status_code}")
                         return None
                     cands = extract_candidates(page.text, str(page.url))
-                    fetched = await asyncio.gather(*(_fetch_image(client, c) for c in cands[: MAX_CANDIDATES * 3]))
+                    fetched = await asyncio.gather(*(_fetch_image(client, c) for c in cands[:MAX_FETCH]))
                 usable = dedupe([f for f in fetched if f])[:MAX_CANDIDATES]
                 st.output(candidates_found=len(cands), usable=[{"url": u, "w": w, "h": h} for u, _, w, h in usable])
                 if not usable:
                     st.output(skipped="no usable images on page")
                     return None
-                pick = await _pick(brief, [u for u, *_ in usable], st)
-                if pick is None:
+                idx, description, logo_idx = await _pick(brief, [u for u, *_ in usable], st)
+                if idx is None and logo_idx is None:
                     return None
-                idx, description = pick
-                chosen = usable[idx]
+                chosen = usable[idx] if idx is not None else None
+                logo = usable[logo_idx] if logo_idx is not None and logo_idx != idx else None
 
-            src, data, w, h = chosen
-            ext = ".png" if data[:8].startswith(b"\x89PNG") else ".webp" if data[8:12] == b"WEBP" else ".jpg"
-            local = out_dir / f"reference{ext}"
-            local.write_bytes(data)
-            fal_url = await fal_client.upload_file_async(local)
-            st.tool_call("fal.upload_file", {"path": str(local)}, {"url": fal_url})
-            ref = ProductRef(source_url=src, fal_url=fal_url, local_path=str(local), width=w, height=h,
-                             description=description)
+            ref = ProductRef(description=description)
+            if chosen:
+                src, data, w, h = chosen
+                local = out_dir / f"reference{_ext(data)}"
+                local.write_bytes(data)
+                fal_url = await fal_client.upload_file_async(local)
+                st.tool_call("fal.upload_file", {"path": str(local)}, {"url": fal_url})
+                ref = ProductRef(source_url=src, fal_url=fal_url, local_path=str(local), width=w, height=h,
+                                 description=description)
+            if override is None and logo:
+                lsrc, ldata, *_ = logo
+                llocal = out_dir / f"logo{_ext(ldata)}"
+                llocal.write_bytes(ldata)
+                ref.logo_source_url, ref.logo_fal_url = lsrc, await fal_client.upload_file_async(llocal)
             cache.write_text(ref.model_dump_json(indent=2), encoding="utf-8")
             st.output(chosen=ref.model_dump())
             return ref
@@ -251,7 +270,11 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
             return None
 
 
-async def _pick(brief: Brief, urls: list[str], st) -> tuple[int, str] | None:
+def _ext(data: bytes) -> str:
+    return ".png" if data[:8].startswith(b"\x89PNG") else ".webp" if data[8:12] == b"WEBP" else ".jpg"
+
+
+async def _pick(brief: Brief, urls: list[str], st) -> tuple[int | None, str, int | None]:
     prompt = PICK_PROMPT.format(n=len(urls), last=len(urls) - 1, brief=brief.text)
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": urls, "reasoning": True, "max_tokens": 4000}
     res = await fal_client.subscribe_async(VISION, arguments=args, client_timeout=300)
@@ -259,8 +282,16 @@ async def _pick(brief: Brief, urls: list[str], st) -> tuple[int, str] | None:
     if res.get("error"):
         raise RuntimeError(res["error"])
     j = llm.extract_json(res.get("output") or "")
-    idx = int(j.get("index", -1))
-    if not 0 <= idx < len(urls):
-        st.output(skipped=f"vision model found no suitable product image: {j.get('reason')}")
-        return None
-    return idx, str(j.get("description", ""))
+
+    def valid(v) -> int | None:
+        try:
+            i = int(v)
+        except (TypeError, ValueError):
+            return None
+        return i if 0 <= i < len(urls) else None
+
+    idx, logo_idx = valid(j.get("index", -1)), valid(j.get("logo_index", -1))
+    if idx is None:
+        st.output(no_product=f"vision model found no suitable product image: {j.get('reason')}")
+    st.output(pick=j)
+    return idx, str(j.get("description", "") if idx is not None else ""), logo_idx

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import shutil
@@ -46,6 +47,8 @@ class RunConfig:
     use_history: bool = True
     voiceover: bool = True
     end_card: bool = True
+    chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
+    recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
     music: str | None = "lyria"  # music bed model (noslop.music.MODELS) or None
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
@@ -166,12 +169,21 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
     say(f"run {run_id}  seed={seed}  -> {run_dir}")
 
     # 0. product reference photo from the brief's URL (optional; falls back to text-to-video)
+    # runs alongside the brief read (step 1b) - on a new brief both are uncached and take a minute or two
+    ref_task = asyncio.create_task(find_product_ref(brief, brief_dir / "product", tracer, refresh=cfg.refresh_product,
+                                                    override=cfg.product_image)) if cfg.use_product_ref else None
     ref = None
-    if cfg.use_product_ref:
-        ref = await find_product_ref(brief, brief_dir / "product", tracer, refresh=cfg.refresh_product,
-                                     override=cfg.product_image)
-    tracer.doc["config"]["product_reference"] = ref.source_url if ref else None
-    say(f"0. product reference: {ref.source_url if ref else 'none (text-to-video)'}")
+    ref_done = ref_task is None
+
+    async def product_ref():
+        nonlocal ref, ref_done
+        if not ref_done:
+            ref, ref_done = await ref_task, True
+            tracer.doc["config"]["product_reference"] = (ref.source_url or None) if ref else None
+            tracer.doc["config"]["logo_reference"] = (ref.logo_source_url or None) if ref else None
+            say(f"0. product reference: {(ref.source_url or 'none') if ref else 'none (text-to-video)'}"
+                + (f"; logo reference: {ref.logo_source_url}" if ref and ref.logo_source_url else ""))
+        return ref
 
     br_block = ""
     if cfg.from_run:
@@ -207,8 +219,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
 
         # 1b. brief read: what the product does + the obvious ideas to ban (cached per brief)
         br = await read_brief(brief, brief_dir / "brief_read.json", tracer,
-                              product_description=ref.description if ref else "",
                               refresh=cfg.refresh_product, model=cfg.llm_model)
+        await product_ref()  # generation needs the product description
         br_block = as_block(br) if br else ""
         say(f"1b. brief read: {len(br.obvious_ideas) if br else 0} obvious ideas banned")
 
@@ -233,6 +245,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
                                                    + ("\n\n" + checks if checks else "")
                                                    + ("\n\n" + modes_g if modes_g else "")})
+        if hasattr(prompt_judge, "recalibrate"):
+            prompt_judge.recalibrate = cfg.recalibrate
         if cfg.revise and hasattr(prompt_judge, "coach_top"):
             # the judge's improvement plans feed the revise step; +2 because our shortlist is mode-diverse,
             # so it can pick a storyboard just below the judge's own top k
@@ -265,6 +279,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         sc = score_by_id.get(c.id)
         say(f"   {c.id} {sc.score if sc else 0:5.2f}  {('[' + c.mode + '] ') if c.mode else ''}{c.concept[:90]}")
 
+    await product_ref()
     # 4. cost gate, then render
     est = estimate_cost(top, cfg.models, cfg.quality)
     per_model = ", ".join(f"{m.key}@{m.tiers[cfg.quality]} ${sum(m.cost(c, cfg.quality) for c in top):.2f}" for m in cfg.models)
@@ -282,7 +297,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
 
     videos = await render_all(
         top, cfg.models, run_dir / "videos", tracer, quality=cfg.quality,
-        ref_url=ref.fal_url if ref else None, concurrency=cfg.concurrency,
+        ref_url=(ref.fal_url or None) if ref else None, concurrency=cfg.concurrency,
+        logo_url=(ref.logo_fal_url or None) if ref else None, chain=cfg.chain_shots,
     )
     # only successful renders are billed; record before anything else can fail
     cand_by_id = {c.id: c for c in top}

@@ -42,6 +42,12 @@ def main() -> None:
     ap.add_argument("--prompts", default="", help="with --from-run: comma-separated prompt ids to render, e.g. p01,p04")
     ap.add_argument("--no-voiceover", action="store_true", help="finish without a voice-over")
     ap.add_argument("--no-endcard", action="store_true", help="finish without the brand end card")
+    ap.add_argument("--chain-shots", action="store_true",
+                    help="render shots one after another, each from the previous shot's last frame (slower; default: "
+                         "shot 1 first, then the rest in parallel from its last frame)")
+    ap.add_argument("--recalibrate", action="store_true",
+                    help="let the judge re-check scores when the batch median is far from 70 (+~2 min; rarely "
+                         "changes the ranking)")
     ap.add_argument("--no-revise", action="store_true",
                     help="skip revising the shortlist from the judge's feedback (saves ~3 min and ~$0.50)")
     ap.add_argument("--music", default="lyria", choices=["lyria", "cassette", "elevenlabs", "none"],
@@ -76,6 +82,8 @@ def main() -> None:
         voiceover=not a.no_voiceover,
         end_card=not a.no_endcard,
         revise=not a.no_revise,
+        chain_shots=a.chain_shots,
+        recalibrate=a.recalibrate,
         music=None if a.music == "none" else a.music,
         from_run=a.from_run,
         prompt_ids=[x.strip() for x in a.prompts.split(",") if x.strip()],

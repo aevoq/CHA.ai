@@ -338,7 +338,7 @@ async def generate_prompts(
     tracer: Tracer,
     *,
     n: int = 50,
-    batch_size: int | None = None,  # default: spread over up to 5 lenses (n=10 -> 5 batches of 2)
+    batch_size: int | None = None,  # default 2 storyboards per batch (n=20 -> 10 parallel batches)
     insights: str = "",
     product_description: str = "",
     avoid_concepts: list[str] | None = None,
@@ -347,7 +347,7 @@ async def generate_prompts(
     rng: random.Random | None = None,
     model: str | None = None,
     batch_timeout_s: float = BATCH_TIMEOUT_S,
-    min_batches: int = 3,
+    min_batches: int | None = None,  # default: half the batches (at least 3)
 ) -> list[PromptCandidate]:
     rng = rng or random.Random()
     product_block = (
@@ -366,7 +366,7 @@ async def generate_prompts(
         if avoid_concepts
         else ""
     )
-    batch_size = batch_size or max(1, math.ceil(n / 5))
+    batch_size = batch_size or 2  # small batches finish sooner (writing time grows with output); all run at once
     n_batches = math.ceil(n / batch_size)
     # creative direction per batch: the team's researched formats (taste_miner) if present, else our own lenses
     formats = knowledge.load_formats()
@@ -447,7 +447,7 @@ async def generate_prompts(
     # what has arrived and drop the stragglers - but always wait for at least `min_batches` (or all, if fewer).
     tasks = [asyncio.create_task(one_batch(i)) for i in range(n_batches)]
     done, pending = await asyncio.wait(tasks, timeout=batch_timeout_s)
-    need = min(min_batches, n_batches)
+    need = min(min_batches or max(3, n_batches // 2), n_batches)
     while pending and sum(1 for t in done if not t.exception()) < need:
         more, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
         done |= more
