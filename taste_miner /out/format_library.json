@@ -1,194 +1,110 @@
 [
   {
-    "name": "Twist-mechanic brand story",
-    "description": "Narrated retelling of a campaign in which a product seems broken, people react with confusion, a hidden rule is revealed, and a warm human payoff follows.",
-    "why_it_works": "The curiosity gap plus a one-sentence retellable mechanic gives comments something to riff on, such as introvert jokes.",
-    "steal_this": "Find the single physical constraint in the brief's product and narrate it as a mystery before explaining why.",
-    "fits_briefs_like": "Consumer goods, experiential activations, any product with a clever design quirk or giveaway mechanic.",
-    "visual_recipe": "Real or recreated public footage; close-ups on the machine or mechanism, then faces; bold captions synced to narration; vertical framing.",
-    "audio_recipe": "Single upbeat voiceover narrating the whole arc over a light music bed that lifts at the reveal.",
-    "example_keys": [
-      "youtube:AgsHs9AnKvk",
-      "youtube:2FAzpRKzvI8",
-      "youtube:TA-pRXTyE0E",
-      "youtube:n5W0BflXIis"
-    ]
+    "name": "Twist-mechanic mystery",
+    "description": "Show, don't narrate: the product seems broken or strange, people react with confusion, a hidden rule is revealed, a warm human payoff follows.",
+    "steal_this": "Find the single physical or design quirk in the brief's product and stage it as a mystery before explaining it.",
+    "fits_briefs_like": "Consumer goods, events, any product with a clever design quirk or giveaway mechanic.",
+    "visual_recipe": "Close-ups on the mechanism, then faces; bold captions; vertical framing.",
+    "audio_recipe": "Upbeat voiceover over a light music bed that lifts at the reveal.",
+    "ai_build": "Generated video clips for each beat; captions and timing in code."
   },
   {
     "name": "Loophole punchline series",
-    "description": "Bold claim, then technically-true undercut, repeated three or four times with escalating examples.",
-    "why_it_works": "Rhythmic repetition of a reveal reads as comedy and invites viewers to add their own extensions.",
+    "description": "Bold claim, then a technically true undercut, repeated three or four times with escalating examples.",
     "steal_this": "Write one bold claim the product can technically back, then undercut it absurdly in quick rhythmic succession.",
-    "fits_briefs_like": "Low-budget brands, challenger brands, playful consumer products.",
-    "visual_recipe": "Billboard or still-image cutaways; bold name callouts; hard cuts on each punchline.",
+    "fits_briefs_like": "Challenger brands, playful consumer products, low-budget causes.",
+    "visual_recipe": "Still-image cutaways, bold name callouts, hard cuts on each punchline.",
     "audio_recipe": "Deadpan voiceover, minimal music, a beat of silence before each reveal.",
-    "example_keys": [
-      "youtube:ShrJILam-0s"
-    ]
+    "ai_build": "Generated stills plus kinetic text in code; text-to-speech with pauses."
   },
   {
     "name": "Genre micro-film with a hidden glitch",
-    "description": "A moody short in a recognizable genre (Severance or Black Mirror tone). The product is proven by the craft or revealed late.",
-    "why_it_works": "Feels like cinema, not an ad. A hidden detail rewards rewatching and turns comments into detective threads.",
-    "steal_this": "Plant one discoverable 'reality glitch', such as an unplugged monitor, that pays off thematically.",
-    "fits_briefs_like": "Devices, cameras, premium tech, apparel brands wanting cultural cachet.",
-    "visual_recipe": "Desaturated cool grade, symmetrical framing, shallow depth of field, slow gimbal moves, a title card only.",
-    "audio_recipe": "Immersive ambient sound design plus one ironic licensed track; no voiceover.",
-    "example_keys": [
-      "youtube:1VHEEHwnEAk",
-      "youtube:MZLzvN3vmtI",
-      "youtube:scjzTtffq-M"
-    ]
+    "description": "A moody short in a recognisable genre tone (office-dystopia, near-future thriller). The product is proven by the craft or revealed late.",
+    "steal_this": "Plant one discoverable 'reality glitch' that pays off thematically.",
+    "fits_briefs_like": "Devices, premium tech, apparel brands wanting cultural cachet.",
+    "visual_recipe": "Desaturated cool grade, symmetrical framing, shallow depth of field, slow camera moves, a single title card.",
+    "audio_recipe": "Ambient sound design plus one ironic generated music cue; no voiceover.",
+    "ai_build": "Generated video shots with a consistent style prompt; title card in code."
   },
   {
     "name": "Trailer for a film that doesn't exist",
-    "description": "Trailer grammar (voiceover, score, title-card reveal) applied to a beloved IP or world, with full spectacle and no story resolution.",
-    "why_it_works": "The audience imagines the movie. Prestige VFX signals 'this should exist', which drives tag-a-friend shares.",
+    "description": "Trailer grammar (voiceover, score, title-card reveal) applied to an original world built around the brand, with full spectacle on screen.",
     "steal_this": "End on a studio-style title card for the brand's world as if announcing a feature.",
-    "fits_briefs_like": "Games, entertainment, studios showing VFX or 3D capability.",
-    "visual_recipe": "High-contrast fire-and-ice palette, wide cinematic frames, volumetric light, quick trailer cuts.",
-    "audio_recipe": "Ominous male voiceover lines, orchestral swells, layered impact sound design.",
-    "example_keys": [
-      "youtube:PG07BIcfdbw"
-    ]
+    "fits_briefs_like": "Games, entertainment, events, launches that want to feel epic.",
+    "visual_recipe": "High-contrast palette, wide cinematic frames, volumetric light, quick trailer cuts.",
+    "audio_recipe": "Ominous voiceover lines, orchestral swells, layered impact sound design.",
+    "ai_build": "Generated video shots; generated orchestral score; text-to-speech trailer voice; title cards in code."
   },
   {
-    "name": "One-trick tutorial, result first",
+    "name": "One-trick demo, result first",
     "description": "Under 60 seconds: show the finished effect, then the single unlock step, then replay. No intro.",
-    "why_it_works": "Density and no filler feel like a hack worth saving. The aha step is what people share.",
-    "steal_this": "Identify the one step viewers don't know exists and make it the climax.",
-    "fits_briefs_like": "Software tools, plugins, presets, creator education.",
-    "visual_recipe": "Screen capture zoomed tight on the relevant panel; glow-styled step captions; dark UI.",
-    "audio_recipe": "Upbeat music only, or brisk voiceover; UI click sounds.",
-    "example_keys": [
-      "youtube:16kTqBUh8mM",
-      "youtube:7AINFLKC7Ks",
-      "youtube:2aZaHsVzwZU"
-    ]
+    "steal_this": "Identify the one thing viewers don't know the product can do and make it the climax.",
+    "fits_briefs_like": "Software, apps, tools, services with a visible outcome.",
+    "visual_recipe": "Tight zoom on the relevant UI or action; glow-styled step captions; dark UI.",
+    "audio_recipe": "Upbeat music or brisk voiceover; UI click sounds.",
+    "ai_build": "UI mock-ups rendered in code; zooms and captions animated in code."
   },
   {
     "name": "Premium craft on an absurd object",
     "description": "A cinematic shot list (macro, rack focus, slow motion) applied to something mundane, revealed as a punchline.",
-    "why_it_works": "The mismatch is both the comedy and the proof of skill. It still teaches real technique.",
-    "steal_this": "Demonstrate the brand's capability on the cheapest possible subject.",
-    "fits_briefs_like": "Camera gear, production studios, editing apps, lighting kits.",
+    "steal_this": "Demonstrate the brand's quality on the cheapest possible subject.",
+    "fits_briefs_like": "Any brand selling quality, care or craft.",
     "visual_recipe": "Moody studio light, shallow depth of field, slow push-ins, macro textures, then a reveal wide shot.",
     "audio_recipe": "Serious cinematic score played straight for deadpan effect.",
-    "example_keys": [
-      "youtube:AIlUdkK1YME",
-      "youtube:iQHrkAKcxjM"
-    ]
+    "ai_build": "Generated macro video clips; generated score."
   },
   {
-    "name": "SaaS UI choreography with a hero metaphor",
-    "description": "Wordless motion piece that turns chaos into calm, with UI floating in 3D space and one recurring visual metaphor for the core benefit.",
-    "why_it_works": "Polish rivals big-tech launches, and the single hero image anchors an abstract value.",
-    "steal_this": "Invent one physical object, such as a 'Knowledge Lock', that embodies the benefit, and return to it.",
-    "fits_briefs_like": "B2B SaaS, dashboards, AI tools, fintech launches.",
-    "visual_recipe": "Minimal palette with gradients, a 2D-to-3D map morph, sans-serif labels embedded in the UI, smooth camera moves.",
-    "audio_recipe": "Instrumental electronic bed with whooshes and clicks locked to transitions.",
-    "example_keys": [
-      "youtube:awUYikrGsKk",
-      "youtube:J6A7JcbkWvM",
-      "youtube:WA9TNC6r3hU"
-    ]
+    "name": "UI choreography with a hero metaphor",
+    "description": "Wordless motion piece that turns chaos into calm, with UI floating in 3D space and one recurring visual object for the core benefit.",
+    "steal_this": "Invent one physical object that embodies the benefit and keep returning to it.",
+    "fits_briefs_like": "B2B software, dashboards, AI tools, fintech launches.",
+    "visual_recipe": "Minimal palette with gradients, smooth camera moves, sans-serif labels embedded in the UI.",
+    "audio_recipe": "Electronic music bed with whooshes and clicks locked to transitions.",
+    "ai_build": "Built entirely in code (motion graphics); hero object as a generated image."
   },
   {
     "name": "Product as the world",
-    "description": "Scale distortion: miniature people living on or servicing a giant product, presented as surreal vignettes.",
-    "why_it_works": "The product is the environment, so branding is constant without feeling like an ad. The surrealism is meme-able.",
+    "description": "Scale distortion: miniature people living on or servicing a giant version of the product, as surreal vignettes.",
     "steal_this": "Make the product the set, not the prop.",
-    "fits_briefs_like": "Packaged goods, beverages, iconic packaging, toys.",
-    "visual_recipe": "Saturated brand colors filling the frame, tilt-shift macro, many tiny figures in motion.",
-    "audio_recipe": "Light whimsical music; optional tiny-world sound effects.",
-    "example_keys": [
-      "youtube:bHbLIV4sP1w"
-    ]
+    "fits_briefs_like": "Packaged goods, drinks, iconic packaging, toys, venues.",
+    "visual_recipe": "Saturated brand colours filling the frame, tilt-shift macro, many tiny figures in motion.",
+    "audio_recipe": "Light whimsical music; tiny-world sound effects.",
+    "ai_build": "Generated images and video, which suit surreal scale well."
   },
   {
-    "name": "Controversy Trojan horse",
-    "description": "Talking-head analysis that diagnoses a hot brand controversy fast, then zooms out to 2-3 contrasting examples and a principle.",
-    "why_it_works": "Rides existing discourse, validates viewer suspicion, and gives them a quotable framework to repost.",
-    "steal_this": "End with a direct question that makes viewers apply the lesson to their own work.",
-    "fits_briefs_like": "Consultancies, agencies, thought-leadership, strategy services.",
-    "visual_recipe": "Talking head intercut with the disputed ad clips; keyword captions; clean cuts.",
-    "audio_recipe": "Confident single voiceover, minimal or no music.",
-    "example_keys": [
-      "youtube:h9WZfQEHbq8"
-    ]
-  },
-  {
-    "name": "Satirical skit on a cultural tell",
-    "description": "Ensemble scene escalating around a real-world 'tell' recoded by tech culture, with an ironic loop-back ending.",
-    "why_it_works": "Recognition plus irony. The final button recontextualizes everything and gets quoted.",
-    "steal_this": "Pick a mundane trait that the internet now reads as suspicious, and let the mob flip twice.",
-    "fits_briefs_like": "Production companies, AI-adjacent brands, culture-commentary campaigns.",
-    "visual_recipe": "Naturalistic urban location, handheld documentary framing, cinematic grade, no graphics.",
-    "audio_recipe": "Overlapping diegetic shouting, minimal score stingers.",
-    "example_keys": [
-      "youtube:mEVl0NS0vu8"
-    ]
-  },
-  {
-    "name": "Live reaction plus hand-drawn overlay",
-    "description": "Real talent says 'wow' as 2D hand-drawn animation blooms around them in real space.",
-    "why_it_works": "The viewer shares the talent's wonder, and visible human craft stands out against AI-saturated feeds.",
+    "name": "Animated reaction with hand-drawn overlay",
+    "description": "A character reacts with wonder as hand-drawn 2D animation blooms around them.",
     "steal_this": "Repeat the reaction beat as a rhythmic refrain across cuts.",
-    "fits_briefs_like": "Fashion, luxury, holiday campaigns, brands signaling craftsmanship.",
-    "visual_recipe": "Polished live action, a warm seasonal palette, traditional 2D creatures layered into frame.",
-    "audio_recipe": "Orchestral bed with spontaneous exclamations only.",
-    "example_keys": [
-      "youtube:jTiRRC-I1So"
-    ]
+    "fits_briefs_like": "Fashion, gifts, seasonal campaigns, brands signalling craftsmanship.",
+    "visual_recipe": "Polished generated footage, warm seasonal palette, 2D creatures layered into frame.",
+    "audio_recipe": "Orchestral bed with short exclamations.",
+    "ai_build": "Generated character video; overlay illustrations as generated images animated in code."
   },
   {
     "name": "Process-confession kinetic type",
-    "description": "First-person, slightly vulnerable story of a failed attempt and restart, voiced over kinetic type, ending in the finished reveal.",
-    "why_it_works": "The struggle gives typography a narrative spine; generic agency type reels lack one.",
-    "steal_this": "Open on the setback number ('five months to start over') and save the shiny result for the end.",
-    "fits_briefs_like": "Rebrands, agencies, product redesigns, creators showing their own process.",
+    "description": "First-person, slightly vulnerable story of a failed attempt and a restart, voiced over kinetic type, ending in the finished reveal.",
+    "steal_this": "Open on the setback ('five months to start over') and save the shiny result for the end.",
+    "fits_briefs_like": "Rebrands, makers, small businesses, causes, product redesigns.",
     "visual_recipe": "Dark base with vivid accents, type scaled for emphasis words, one signature 3D transition.",
     "audio_recipe": "Reflective first-person voiceover over a rhythmic underscore matched to the text.",
-    "example_keys": [
-      "youtube:TDC7eVrkduY"
-    ]
+    "ai_build": "Kinetic type in code; text-to-speech voiceover; final reveal as a generated image or clip."
   },
   {
-    "name": "Melody-synced lyric typography",
-    "description": "Lyrics of a recognizable song animated so the motion follows the melody and piano notes, not just the kick drum.",
-    "why_it_works": "Borrowed song fandom plus sync precision feels like sound made visible.",
-    "steal_this": "Key motion curves to melodic phrasing and give the climactic word its own effect.",
-    "fits_briefs_like": "Music, anime and fan IP, audio products, editing tools.",
-    "visual_recipe": "Bold sans-serif filling the frame, mood-shifting color, scale and rotation tied to the notes.",
-    "audio_recipe": "Full licensed track, no voiceover.",
-    "example_keys": [
-      "youtube:9ZjqtXhw-HU"
-    ]
-  },
-  {
-    "name": "Countdown compilation with a stealth slot",
-    "description": "A 3-2-1 or 'greatest ever' reel of beloved examples, with the client slipped into the lineup.",
-    "why_it_works": "Anticipation holds retention, and credibility transfers from the classics to the inserted brand.",
-    "steal_this": "Place the brand among universally loved examples so the placement feels earned.",
-    "fits_briefs_like": "Brands wanting association with category icons; marketing education.",
-    "visual_recipe": "Number overlays, quick cuts of the source clips, a bold title card.",
-    "audio_recipe": "Upbeat music with cuts on beat; optional energetic voiceover.",
-    "example_keys": [
-      "youtube:8_X5-DpponI",
-      "youtube:bUCdcYtuoIE"
-    ]
+    "name": "Melody-synced typography",
+    "description": "Words animated so the motion follows the melody, not just the kick drum.",
+    "steal_this": "Key motion to melodic phrasing and give the climactic word its own effect.",
+    "fits_briefs_like": "Music, events, audio products, youth brands.",
+    "visual_recipe": "Bold sans-serif filling the frame, mood-shifting colour, scale and rotation tied to the notes.",
+    "audio_recipe": "An original generated song or jingle; no voiceover.",
+    "ai_build": "Generated music; word timings drive the code animation."
   },
   {
     "name": "Defining-feature macro hero",
-    "description": "Extreme close-up of the one new capability in action before any spec or logo.",
-    "why_it_works": "The novelty is shown, not stated, and creates instant desire.",
-    "steal_this": "Let the new interaction be frame one; specs come later as minimal callouts.",
-    "fits_briefs_like": "Hardware launches, appliances, beauty products with a signature texture.",
+    "description": "Extreme close-up of the one key feature in action before any spec or logo.",
+    "steal_this": "Let the key interaction be frame one; specs come later as minimal callouts.",
+    "fits_briefs_like": "Hardware, appliances, food and drink, beauty products with a signature texture.",
     "visual_recipe": "High-contrast studio light, macro lens, slider moves, sparse white spec type.",
-    "audio_recipe": "Licensed track with taps and swipes synced to beat drops.",
-    "example_keys": [
-      "youtube:hnZI5uUSdEo",
-      "youtube:iQHrkAKcxjM"
-    ]
+    "audio_recipe": "Generated track with taps and swipes synced to the beat.",
+    "ai_build": "Generated macro clips; spec callouts in code."
   }
 ]
