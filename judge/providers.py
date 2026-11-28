@@ -12,7 +12,7 @@ class ProviderError(RuntimeError):
     pass
 
 
-def _post_json(url: str, body: dict, headers: dict, timeout: int, retries: int = 3) -> dict:
+def _post_json(url: str, body: dict, headers: dict, timeout: int, retries: int = 5) -> dict:
     data = json.dumps(body).encode("utf-8")
     last_err: Exception | None = None
     for attempt in range(retries + 1):
@@ -28,8 +28,8 @@ def _post_json(url: str, body: dict, headers: dict, timeout: int, retries: int =
                 raise last_err from None
         except (urllib.error.URLError, TimeoutError) as e:
             last_err = ProviderError(f"Network error calling {url}: {e}")
-        if attempt < retries:
-            time.sleep(2 ** attempt * 2)
+        if attempt < retries:  # 2, 4, 8, 16, 30 s: rides out concurrency limits and short network drops
+            time.sleep(min(30, 2 ** attempt * 2))
     raise last_err  # type: ignore[misc]
 
 

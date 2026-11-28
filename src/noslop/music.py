@@ -208,7 +208,7 @@ async def _fetch(url: str, dest: Path) -> Path:
 
 
 async def _call(m: MusicModel, args: dict, seconds: float, dest: Path, st) -> Path:
-    res = await fal_client.subscribe_async(m.endpoint, arguments=args, client_timeout=300)
+    res = await llm.with_retry(lambda: fal_client.subscribe_async(m.endpoint, arguments=args, client_timeout=300))
     url = ((res.get("audio") or res.get("audio_file") or {}) if isinstance(res, dict) else {}).get("url")
     if not url:
         raise RuntimeError(f"{m.endpoint} returned no audio: {list(res)}")

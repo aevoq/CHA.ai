@@ -5,6 +5,8 @@ Every call is recorded on the given trace step (prompt, model, output, cost).
 
 from __future__ import annotations
 
+import asyncio
+
 import json
 import os
 import re
@@ -16,6 +18,27 @@ from .trace import Step
 
 ROUTER = "openrouter/router"
 DEFAULT_MODEL = os.environ.get("NOSLOP_LLM_MODEL", "anthropic/claude-opus-5.5")
+
+NETWORK_WAITS = (5, 15, 30)  # a dropped venue Wi-Fi / DNS blip should cost seconds, not the run
+
+
+def is_network_error(e: BaseException) -> bool:
+    text = f"{type(e).__name__}: {e}".lower()
+    return any(k in text for k in ("connecterror", "connecttimeout", "nodename nor servname", "name or service not known",
+                                   "temporary failure in name resolution", "network is unreachable",
+                                   "connection reset", "remoteprotocolerror", "readtimeout", "429",
+                                   "concurrent requests limit"))
+
+
+async def with_retry(make_call, waits=NETWORK_WAITS):
+    """Await make_call(); on a network error (or rate limit) wait and try again."""
+    for i, wait in enumerate((*waits, None)):
+        try:
+            return await make_call()
+        except Exception as e:
+            if wait is None or not is_network_error(e):
+                raise
+            await asyncio.sleep(wait)
 
 
 async def complete(
@@ -40,7 +63,7 @@ async def complete(
         args["temperature"] = temperature
     if system:
         args["system_prompt"] = system
-    res = await fal_client.subscribe_async(ROUTER, arguments=args, client_timeout=600)
+    res = await with_retry(lambda: fal_client.subscribe_async(ROUTER, arguments=args, client_timeout=600))
     if res.get("error"):
         raise RuntimeError(f"LLM error ({model}): {res['error']}")
     out = res.get("output") or ""

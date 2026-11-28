@@ -371,7 +371,7 @@ def planned_vo_note(cand: PromptCandidate) -> str:
 
 async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, duration: float, st,
                       context: str = "") -> FinishPlan:
-    frame_url = await fal_client.upload_file_async(last_frame)
+    frame_url = await llm.with_retry(lambda: fal_client.upload_file_async(last_frame))
     prompt = PLAN_PROMPT.format(
         brief=brief.text, context=("\n" + context) if context else "", concept=cand.concept, prompt=cand.prompt,
         duration=duration,
@@ -383,7 +383,7 @@ async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, dur
         plan_note=planned_vo_note(cand),
     )
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": [frame_url], "reasoning": True, "max_tokens": 4000}
-    res = await fal_client.subscribe_async(VISION, arguments=args, client_timeout=300)
+    res = await llm.with_retry(lambda: fal_client.subscribe_async(VISION, arguments=args, client_timeout=300))
     st.tool_call(VISION, args, {"output": res.get("output"), "usage": res.get("usage"), "error": res.get("error")})
     if res.get("error"):
         raise RuntimeError(res["error"])
@@ -400,7 +400,7 @@ async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
     delivery = "" if any(w in plan.delivery.lower() for w in ("whisper", "soft", "breath", "quiet")) else plan.delivery
     text = f"{delivery} {plan.voiceover_spoken or plan.voiceover}".strip()
     args = {"text": text, "voice": plan.voice, "output_format": "mp3_44100_128"}
-    res = await fal_client.subscribe_async(TTS, arguments=args, client_timeout=300)
+    res = await llm.with_retry(lambda: fal_client.subscribe_async(TTS, arguments=args, client_timeout=300))
     url = (res.get("audio") or {}).get("url")
     if not url:
         raise RuntimeError(f"TTS returned no audio: {list(res)}")
