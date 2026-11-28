@@ -221,7 +221,7 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
 
 
 def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest: Path,
-            vo_end_by: float | None = None, music: Path | None = None) -> dict:
+            vo_end_by: float | None = None, music: Path | None = None, music_lead: bool = False) -> dict:
     """ffmpeg: optional freeze-extend, card fade-in, VO over ducked native audio."""
     dur, _, _, has_audio = probe(video)
     tempo = min(MAX_TEMPO, max(1.0, vo_len / vo_target_s(dur))) if vo else 1.0
@@ -280,7 +280,7 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
         mix.append("[a1]")
     if mus_i is not None:
         # a real music track: up front with the SFX, down under the VO, up a little on the end card
-        f.append(f"[{mus_i}:a]aresample=44100,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,loudnorm=I=-17:TP=-2:LRA=11,"
+        f.append(f"[{mus_i}:a]aresample=44100,atrim=0:{total:.3f},asetpts=PTS-STARTPTS,loudnorm=I={-14 if music_lead else -17}:TP=-2:LRA=11,"
                  f"aresample=44100,afade=t=in:d=0.05,apad=whole_dur={total:.3f},"
                  f"volume=volume='if(gte(t,{card_t:.3f}),1.25,{duck.format(low=0.4)})':eval=frame[am]")
         mix.append("[am]")
@@ -296,7 +296,7 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return {"duration_in": round(dur, 3), "duration_out": round(total, 3), "freeze_pad_s": round(pad, 3),
             "vo_start_s": round(vo_start, 3), "vo_tempo": round(tempo, 3), "vo_end_by_s": vo_end_by,
-            "card_from_s": round(card_t, 3), "music": bool(music)}
+            "card_from_s": round(card_t, 3), "music": bool(music), "music_lead": music_lead}
 
 
 def planned_vo_note(cand: PromptCandidate) -> str:
@@ -361,26 +361,31 @@ async def synthesize(plan: FinishPlan, dest: Path, st) -> float:
     return length
 
 
-async def _music(model: str, brief: Brief, cand: PromptCandidate, video_s: float, dest: Path, st,
-                 context: str = "", music_file: Path | None = None) -> Path | None:
+async def _music(model: str, d, sections: list, dest: Path, st,
+                 music_file: Path | None = None) -> tuple[Path | None, bool]:
+    """(track, sung). Never raises: music is a nice-to-have."""
     try:
         if music_file:
             st.output(music_file=str(music_file))
-            return music_mod.prepare_file(music_file, dest)
-        return await music_mod.generate(model, brief, cand, video_s, HOLD_S, dest, st, context=context)
-    except Exception as e:  # music is a nice-to-have: never lose the ad over it
+            return music_mod.prepare_file(music_file, dest), False
+        return await music_mod.render(model, d, sections, dest, st)
+    except Exception as e:
         st.output(music_skipped=f"{type(e).__name__}: {e}")
         say(f"   music failed, continuing without: {type(e).__name__}: {e}")
-        return None
+        return None, False
 
 
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
                  voiceover: bool = True, end_card: bool = True, context: str = "",
-                 music: str | None = "elevenlabs", music_file: Path | None = None) -> Path:
-    """Returns the finished video path, or `raw` unchanged if anything fails."""
+                 music: str | None = "elevenlabs", music_file: Path | None = None, vocals: str = "auto") -> Path:
+    """Returns the finished video path, or `raw` unchanged if anything fails.
+
+    plan (VO line, tagline, brand) -> music direction (may choose a SUNG JINGLE built on the tagline) ->
+    music render alongside the TTS. A sung jingle replaces the spoken voice-over; if only an instrumental
+    fallback renders, the voice-over is made after all."""
     with tracer.step("finish", model=f"{VISION} + {TTS}", inputs={"video": str(raw), "prompt_id": cand.id,
                                                                   "voiceover": voiceover, "end_card": end_card,
-                                                                  "music": music}) as st:
+                                                                  "music": music, "vocals": vocals}) as st:
         music_task = None
         try:
             dur, w, h, _ = probe(raw)
@@ -389,25 +394,39 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 frame = tdp / "last.png"
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.15", "-i", str(raw), "-frames:v", "1",
                                 str(frame)], check=True, capture_output=True)
-                # music only needs the concept and the length, so it runs alongside the plan + TTS
-                music_task = (asyncio.create_task(_music(music, brief, cand, dur, dest.with_name(dest.stem + "_music.wav"),
-                                                         st, context=context, music_file=music_file))
-                              if music or music_file else None)
                 plan = await plan_finish(brief, cand, frame, dur, st, context=context)
                 st.output(plan=plan.model_dump())
-                vo_path, vo_len = None, 0.0
-                if voiceover and plan.voiceover:
-                    vo_path = dest.with_name(dest.stem + "_vo.mp3")
-                    vo_len = await synthesize(plan, vo_path, st)
+                d = sections = None
+                if music and not music_file:
+                    d, sections = await music_mod.prepare(brief, cand, dur, HOLD_S, st, context=context,
+                                                          tagline=plan.tagline, brand=plan.brand,
+                                                          vocals=vocals)
+                wants_sung = bool(d and d.vocals)
+                music_dest = dest.with_name(dest.stem + "_music.wav")
+                if music or music_file:
+                    music_task = asyncio.create_task(_music(music, d, sections, music_dest, st, music_file=music_file))
+
+                async def voice() -> tuple[Path | None, float]:
+                    if not (voiceover and plan.voiceover):
+                        return None, 0.0
+                    path = dest.with_name(dest.stem + "_vo.mp3")
+                    return path, await synthesize(plan, path, st)
+
+                vo_task = asyncio.create_task(voice()) if not wants_sung else None
                 card = None
                 if end_card and plan.brand:
                     card = dest.with_name(dest.stem + "_card.png")
                     render_card(plan, w, h, card)
-                music_path = await music_task if music_task else None
+                music_path, sung = (await music_task) if music_task else (None, False)
+                if vo_task is None and not sung:  # the sung version didn't render: fall back to the spoken line
+                    vo_task = asyncio.create_task(voice())
+                vo_path, vo_len = (await vo_task) if vo_task else (None, 0.0)
                 timing = compose(raw, card, vo_path, vo_len, dest, vo_end_by=dialogue_start(cand, dur),
-                                 music=music_path)
-            st.output(timing=timing, finished=str(dest))
-            say(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.tagline!r} / {plan.brand!r}"
+                                 music=music_path, music_lead=sung)
+            st.output(timing=timing, finished=str(dest), sung_jingle=sung, hook_lyric=d.hook_lyric if d and sung else "")
+            what = (f"sung jingle {d.hook_lyric!r}" if sung else f"VO={plan.voiceover!r} ({plan.voice})") if d or vo_path \
+                else "no VO"
+            say(f"6. finished: {what}; card={plan.tagline!r} / {plan.brand!r}"
                 f"{' + music (' + (music_file.name if music_file else music) + ')' if timing.get('music') else ''}")
             return dest
         except Exception as e:

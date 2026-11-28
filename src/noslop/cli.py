@@ -57,6 +57,9 @@ def main() -> None:
                          "lyria ~$0.10, cassette ~$0.02")
     ap.add_argument("--music-file", type=Path, default=None,
                     help="use this track (e.g. royalty-free) instead of generating music")
+    ap.add_argument("--vocals", default="auto", choices=["auto", "on", "off"],
+                    help="sung jingle built on the tagline, replacing the spoken voice-over: auto lets the music "
+                         "direction decide (brand/emotional ads yes, comedy with a spoken line no)")
     ap.add_argument("--skip-video", action="store_true", help="stop after shortlisting (cheap prompt-stage testing)")
     ap.add_argument("--concurrency", type=int, default=8, help="parallel fal video jobs")
     ap.add_argument("--seed", type=int, default=None)
@@ -92,6 +95,7 @@ def main() -> None:
         recalibrate=a.recalibrate,
         music=None if a.music == "none" else a.music,
         music_file=a.music_file,
+        vocals=a.vocals,
         from_run=a.from_run,
         prompt_ids=[x.strip() for x in a.prompts.split(",") if x.strip()],
         budget=a.budget,
@@ -146,6 +150,7 @@ def finish_main() -> None:
     ap.add_argument("--no-endcard", action="store_true")
     ap.add_argument("--music", default="elevenlabs", choices=["elevenlabs", "lyria", "cassette", "none"])
     ap.add_argument("--music-file", type=Path, default=None)
+    ap.add_argument("--vocals", default="auto", choices=["auto", "on", "off"])
     a = ap.parse_args()
     if not os.environ.get("FAL_KEY"):
         sys.exit("FAL_KEY is not set (put it in .env)")
@@ -162,7 +167,7 @@ def finish_main() -> None:
     ctx = as_block(BriefRead.model_validate_json(br_file.read_text())) if br_file.is_file() else ""
     made = asyncio.run(finish(brief, cand, a.video, out, tracer, voiceover=not a.no_voiceover,
                               end_card=not a.no_endcard, context=ctx, music=None if a.music == "none" else a.music,
-                              music_file=a.music_file))
+                              music_file=a.music_file, vocals=a.vocals))
     tracer.finish(str(made))
     usd = _llm_cost_steps(tracer.doc["steps"])
     _append_spend(REPO_ROOT / "outputs", {"run_id": "finish-only", "brief": brief.slug, "stage": "finish",

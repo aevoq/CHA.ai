@@ -53,6 +53,7 @@ class RunConfig:
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
     music: str | None = "elevenlabs"  # music model (noslop.music.MODELS) or None
     music_file: Path | None = None  # use this track instead of generating one
+    vocals: str = "auto"  # sung jingle: auto (music direction decides) | on | off
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
     prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
     insights_dir: Path = REPO_ROOT / "insights"
@@ -336,7 +337,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         n_steps = len(tracer.doc["steps"])
         made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
                             voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block,
-                            music=cfg.music, music_file=cfg.music_file)
+                            music=cfg.music, music_file=cfg.music_file, vocals=cfg.vocals)
         if made == raw:
             shutil.copyfile(raw, final)
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])
