@@ -14,7 +14,7 @@ queries = [
   "museum campaign video",
   "funny commercial 2025",
 ]
-per_query = 50          # 1 search call (100 quota units) per 50 results
+per_query = 20          # 1 search call (100 quota units) per 50 results
 within_days = 730
 duration = "short"      # short (<4 min) | medium | any
 

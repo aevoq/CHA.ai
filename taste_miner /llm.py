@@ -67,7 +67,8 @@ def _call_fal(prompt: str, images: list[dict], model: str, max_tokens: int, syst
         return _call_fal(prompt, images, model, max_tokens, system, image_as_string=True)
     if not r.ok:
         raise RuntimeError(f"fal {r.status_code}: {r.text[:300]}")
-    return r.json()["choices"][0]["message"]["content"]
+    choice = r.json()["choices"][0]
+    return choice["message"]["content"], choice.get("finish_reason")
 
 
 _anthropic = None
@@ -88,31 +89,74 @@ def _call_anthropic(prompt: str, images: list[dict], model: str, max_tokens: int
     if system:
         kwargs["system"] = system
     resp = _anthropic.messages.create(**kwargs)
-    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text"), resp.stop_reason
+
+
+class BadJSON(Exception):
+    pass
+
+
+REPAIR_PROMPT = """The text below was meant to be ONE valid JSON object but it fails to parse ({err}).
+Return ONLY the corrected JSON object, nothing else. Keep all content. Fix quoting/escaping/commas.
+If it is cut off at the end, close it cleanly and drop the incomplete last item.
+
+TEXT:
+{text}"""
 
 
 def ask_json(prompt: str, images: list[dict] | None = None, model: str | None = None,
-             max_tokens: int = 2000, system: str | None = None, retries: int = 3) -> dict:
+             max_tokens: int = 2000, system: str | None = None, retries: int = 3,
+             raw_path: Path | None = None) -> dict:
+    """Call the model and parse a JSON object. Network/rate-limit errors are retried.
+    A reply that isn't valid JSON is NOT re-generated (that costs a full call again);
+    instead a cheaper model repairs the text."""
     model = model or analysis_model()
     images = list(images or [])
     call = _call_fal if backend() == "fal" else _call_anthropic
     last_err = None
     for attempt in range(retries):
         try:
-            return parse_json(call(prompt, images, model, max_tokens, system))
-        except Exception as e:  # rate limits, unreachable image URL, malformed JSON
+            text, finish = call(prompt, images, model, max_tokens, system)
+        except Exception as e:  # rate limits, unreachable image URL, timeouts
             last_err = e
             if images and "image" in str(e).lower():
                 images = []  # retry text-only
-            time.sleep(2 ** attempt)
+            time.sleep(5 * (attempt + 1))
+            continue
+        if raw_path:
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_path.write_text(text)
+        try:
+            return parse_json(text)
+        except ValueError as e:
+            if finish in ("length", "max_tokens"):
+                print(f"  ! reply was cut off at max_tokens={max_tokens}; repairing what arrived")
+            return _repair(text, e, max_tokens, call, raw_path)
     raise RuntimeError(f"LLM call failed after {retries} tries: {last_err}")
 
 
+def _repair(text: str, err: Exception, max_tokens: int, call, raw_path: Path | None) -> dict:
+    for attempt in range(2):
+        try:
+            fixed, _ = call(REPAIR_PROMPT.format(err=err, text=text), [], analysis_model(), max_tokens, None)
+            return parse_json(fixed)
+        except Exception as e:
+            err = e
+            time.sleep(5)
+    where = f" Raw reply saved to {raw_path}." if raw_path else ""
+    raise RuntimeError(f"Reply wasn't valid JSON and repair failed: {err}.{where}")
+
+
 def parse_json(text: str) -> dict:
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.S)
     if fenced:
         text = fenced.group(1)
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1:
         raise ValueError("no JSON object in response")
-    return json.loads(text[start:end + 1])
+    chunk = text[start:end + 1]
+    try:
+        return json.loads(chunk)
+    except json.JSONDecodeError:
+        # common small slip: trailing commas before } or ]
+        return json.loads(re.sub(r",\s*([}\]])", r"\1", chunk))

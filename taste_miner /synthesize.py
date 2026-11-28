@@ -1,3 +1,4 @@
+
 """Contrast hits vs baseline and write the prompt files the harness consumes."""
 from __future__ import annotations
 
@@ -71,7 +72,9 @@ Return ONLY a JSON object:
   "open_questions": ["things the data could not settle"]
 }}
 Aim for 8-12 principles, 5-8 hook patterns, 8-15 formats (as different from each other as possible),
-6-10 anti-patterns, 5-7 rubric criteria. Include distinctiveness as a rubric criterion."""
+6-10 anti-patterns, 5-7 rubric criteria. Include distinctiveness as a rubric criterion.
+Keep every string under 40 words. Never put double quotes inside string values (use single quotes instead).
+Output must be valid JSON: no comments, no trailing commas, no text before or after the object."""
 
 
 def synthesize(analyses: list[dict], out_dir: Path, max_per_tier: int = 80) -> dict:
@@ -82,7 +85,8 @@ def synthesize(analyses: list[dict], out_dir: Path, max_per_tier: int = 80) -> d
     lift = lift_table(analyses)
     prompt = SYNTH_PROMPT.format(lift=json.dumps(lift, indent=1), n_hit=len(hits), n_base=len(base),
                                  hits=json.dumps(hits, ensure_ascii=False), base=json.dumps(base, ensure_ascii=False))
-    guide = ask_json(prompt, model=synth_model(), max_tokens=12000)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    guide = ask_json(prompt, model=synth_model(), max_tokens=16000, raw_path=out_dir / "synth_raw.txt")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "guide.json").write_text(json.dumps(guide, indent=2, ensure_ascii=False))
