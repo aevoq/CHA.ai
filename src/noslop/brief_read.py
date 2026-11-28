@@ -134,6 +134,9 @@ def judge_guidance(br: BriefRead | None, research_checks: str = "", mode_guidanc
               "- Hard physics: if the idea depends on cloth billowing, faces deforming, objects defying wind or gravity, "
               "or anything moving 'almost but not quite', score feasibility at most 2. These are what video models get "
               "wrong, and a feasibility problem in the hook or the twist sinks the whole ad.",
+              "- Screen text: video models render readable text on screens and documents as gibberish. If the idea "
+              "depends on the viewer READING a screen, notes or a document, score feasibility at most 2; a screen kept "
+              "out of focus, angled away or shown as abstract UI shapes is fine.",
               "- Continuity: storyboards whose shots change setting materials (tiles to boards, pier to beach) or "
               "introduce new elements late invite visible glitches; prefer one consistent location."]
     if research_checks:

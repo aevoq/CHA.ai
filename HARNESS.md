@@ -39,7 +39,7 @@ Speed settings (a full run with revision is about 11 minutes):
 - Rendering: shot 1 renders first, then the remaining shots render **in parallel** from its last frame. Shot 2 can still continue seamlessly from shot 1, but later "continue" shots become cuts. `--chain-shots` restores the slower sequential chain.
 - The judge's median recalibration is off. It shifts every score toward 70 but rarely changes the ranking, and it costs about 2 minutes. `--recalibrate` turns it back on.
 
-Storyboard batches still running after `--batch-timeout` seconds (default 150) are dropped, but the run always waits for at least half the batches (minimum 3). `--sequential` runs several briefs one after another.
+Storyboard batches still running after `--batch-timeout` seconds (default 180) are dropped, but the run always waits for at least half the batches (minimum 3). `--sequential` runs several briefs one after another.
 
 To re-render prompts from an earlier run without paying for new prompts:
 

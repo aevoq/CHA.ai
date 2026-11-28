@@ -33,7 +33,7 @@ class RunConfig:
     top_k: int = 3
     shots: int = 3  # shots per storyboard (~5 s each)
     max_per_lens: int = 3
-    batch_timeout_s: float = 150.0  # stop waiting for slow prompt batches after this
+    batch_timeout_s: float = 180.0  # stop waiting for slow prompt batches after this
     models: list[VideoModel] = field(default_factory=list)
     skip_video: bool = False
     quality: str = "draft"

@@ -21,6 +21,10 @@ MOVES = [("static", "locked-off", "locked off"), ("push-in", "push in"), ("pull 
          ("dolly",), ("tracking",), ("crane",), ("overhead", "top-down"), ("handheld",), ("orbit",), ("zoom",),
          ("tilt",), ("whip",)]  # synonym groups: one group = one move
 SOUND = re.compile(r"\b(sfx|ambient|ambience|music|dialogue|silence|silent|foley)\b|\"", re.I)
+SCREEN = re.compile(r"\b(screen|laptop|monitor|phone|tablet|app|notes?|notepad|document|summary|transcript|ui|"
+                    r"dashboard|email|inbox|calendar|slide)s?\b", re.I)
+SCREEN_SAFE = re.compile(r"\b(blur\w*|out of focus|soft focus|soft and out|defocus\w*|bokeh|abstract|shapes?|blocks?|"
+                         r"unreadable|angled away|from behind|faces? away|glow|silhouett\w*)\b", re.I)
 NO_MOTION = re.compile(r"\b(barely (moves?|moving|forward)|nearly (still|in place|motionless)|stays? (still|in place|put)|"
                        r"motionless|stands? still|not moving|doesn'?t move|does not move|frozen in place)\b", re.I)
 NEGATIVE = re.compile(r"\b(no|not|never|without|avoid)\b", re.I)
@@ -70,7 +74,14 @@ def check(c: PromptCandidate) -> list[str]:
             issues.append(f"product first visible at {seen:g}s (brand should land by 2s)")
     except ValueError:
         pass
+    for sh in shots:
+        txt = " ".join(str(sh["scene"].get(k, "")) for k in ("subject", "action", "beats", "consequence", "context",
+                                                             "framing", "final_frame", "guard"))
+        if SCREEN.search(txt) and not SCREEN_SAFE.search(txt):
+            pre = f"shot {sh['n']}: " if len(shots) > 1 else ""
+            issues.append(pre + "screen/notes on camera with no blur or abstract-UI cue - readable text renders as gibberish")
     hook = shots[0]["scene"]
+
     hook_text = " ".join(str(hook.get(k, "")) for k in ("action", "beats", "consequence"))
     if NO_MOTION.search(hook_text):
         issues.append("hook (shot 1) is defined by NOT moving - open on clear motion")

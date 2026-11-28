@@ -24,8 +24,8 @@ def main() -> None:
     ap.add_argument("-k", "--top-k", type=int, default=3, help="storyboards to render (default 3)")
     ap.add_argument("--shots", type=int, default=3, help="shots per ad, ~5 s each (default 3 = ~15 s; 1 = single shot)")
     ap.add_argument("--max-per-lens", type=int, default=3, help="diversity cap on the shortlist")
-    ap.add_argument("--batch-timeout", type=float, default=150.0,
-                    help="seconds to wait for storyboard batches before dropping the slow ones (default 150)")
+    ap.add_argument("--batch-timeout", type=float, default=180.0,
+                    help="seconds to wait for storyboard batches before dropping the slow ones (default 180)")
     ap.add_argument("--sequential", action="store_true", help="run several briefs one after another, not in parallel")
     ap.add_argument("-m", "--models", default="minimax-h3",
                     help=f"comma-separated, preferred first. options: {','.join(video.REGISTRY)}")

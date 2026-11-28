@@ -103,6 +103,10 @@ Hard rules:
 - Never ask the model to render text: no signage, labels, slogans or wordmarks, and never name or quote text printed on
   the product - describe colours and shapes instead. A simple brand mark SHAPE on the product (e.g. "a white swoosh
   on the side of the shoe") is allowed and, for brand briefs, expected. Dialogue in the audio line is fine (short).
+- SCREENS: video models turn any readable text on a laptop, phone or document into gibberish. If a screen, app,
+  notes or a document is on camera, never make the viewer read it: angle it away, keep it out of focus, or show the
+  UI as abstract shapes (grey text blocks, coloured cards, a waveform). Write that into the shot (e.g. "laptop screen
+  soft and out of focus"). The product's own wordmark only appears if the reference image carries it.
 - One continuous shot, no cuts. No real celebrities or identifiable real people.
 """
 
@@ -144,7 +148,7 @@ Return ONLY a JSON array of {n} objects. Every text field is plain English, one 
   ]
 """
 
-BATCH_TIMEOUT_S = float(os.environ.get("NOSLOP_BATCH_TIMEOUT", "150"))  # --batch-timeout
+BATCH_TIMEOUT_S = float(os.environ.get("NOSLOP_BATCH_TIMEOUT", "180"))  # --batch-timeout
 
 SCENE_FIELDS = ("framing", "camera_move", "subject", "action", "consequence", "context", "light", "palette",
                 "audio", "final_frame", "guard", "product_visible_s")
