@@ -63,6 +63,8 @@ def main() -> None:
     ap.add_argument("--skip-video", action="store_true", help="stop after shortlisting (cheap prompt-stage testing)")
     ap.add_argument("--concurrency", type=int, default=8, help="parallel fal video jobs")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--writer-model", default=None,
+                    help="OpenRouter model id for writing storyboards (default: --llm-model)")
     ap.add_argument("--llm-model", default=None, help="OpenRouter model id via fal, default anthropic/claude-opus-5.5")
     ap.add_argument("--insights", type=Path, action="append", default=[], help="extra insights file(s) from the scraper")
     ap.add_argument("--prompt-judge", default=None, help="module:Class (default: noslop.judges:AdPromptJudge = team judge in judge/; "
@@ -102,6 +104,7 @@ def main() -> None:
         concurrency=a.concurrency,
         seed=a.seed,
         llm_model=a.llm_model,
+        writer_model=a.writer_model,
         extra_insights=a.insights,
     )
     def judges():  # fresh per brief: the team judge holds per-run guidance

@@ -41,6 +41,7 @@ class RunConfig:
     concurrency: int = 8
     seed: int | None = None
     llm_model: str | None = None
+    writer_model: str | None = None  # storyboard writer (default: llm_model); a faster model shortens step 2
     use_product_ref: bool = True
     product_image: Path | None = None  # override the scraped photo
     refresh_product: bool = False
@@ -165,6 +166,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         "quality": cfg.quality,
         "budget_usd": cfg.budget,
         "llm_model": cfg.llm_model or llm.DEFAULT_MODEL,
+        "writer_model": cfg.writer_model or cfg.llm_model or llm.DEFAULT_MODEL,
         "prompt_judge": type(prompt_judge).__name__,
         "video_judge": type(video_judge).__name__,
     }
@@ -230,7 +232,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         # 2. generate prompts
         history = load_concept_history(brief_dir) if cfg.use_history else []
         candidates = await generate_prompts(
-            brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed), model=cfg.llm_model,
+            brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed),
+            model=cfg.writer_model or cfg.llm_model,
             product_description=ref.description if ref else "", avoid_concepts=history, brief_read_block=br_block,
             shots=cfg.shots, batch_timeout_s=cfg.batch_timeout_s,
         )
