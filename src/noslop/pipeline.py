@@ -51,6 +51,7 @@ class RunConfig:
     multishot: bool = True  # models with native multi-shot (Kling) render the storyboard in one call
     chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
     recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
+    human_mix: bool = False  # with -k 2+: one video with people and one with no people at all
     finish_all: bool = True  # finish every rendered video (final.mp4, final_2.mp4, ...), not just the winner
     rejudge: bool = False  # re-judge revisions against originals (one more judge call, ~1 min)
     coach: bool = False  # judge's extra improvement-plan call for revise (+~1 min); reasons/failures/fix are always used
@@ -151,6 +152,20 @@ def shortlist(
     return picked
 
 
+def human_mix(candidates: list[PromptCandidate], scores: list[PromptScore], top: list[PromptCandidate],
+              k: int) -> list[PromptCandidate]:
+    """Make sure the k videos include the best storyboard WITH people and the best with NO people at all."""
+    by_id = {s.prompt_id: s for s in scores}
+    ranked = sorted((c for c in candidates if c.id in by_id), key=lambda c: -by_id[c.id].score)
+    with_p = next((c for c in ranked if critic.has_humans(c)), None)
+    without = next((c for c in ranked if not critic.has_humans(c)), None)
+    picks = [c for c in (with_p, without) if c is not None]
+    if without is None:
+        say("  ! --human-mix: no storyboard is free of people; using the normal shortlist")
+    rest = [c for c in top + ranked if c not in picks]
+    return (picks + rest)[:k]
+
+
 async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_judge: VideoJudge) -> Path | None:
     seed = cfg.seed if cfg.seed is not None else random.randrange(2**31)
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -238,7 +253,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed),
             model=cfg.writer_model or cfg.llm_model,
             product_description=ref.description if ref else "", avoid_concepts=history, brief_read_block=br_block,
-            shots=cfg.shots, batch_timeout_s=cfg.batch_timeout_s,
+            shots=cfg.shots, batch_timeout_s=cfg.batch_timeout_s, no_humans_object=cfg.human_mix,
         )
         _dump(run_dir / "prompts.json", candidates)
         say(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
@@ -270,6 +285,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         _dump(run_dir / "prompt_scores.json", scores)
         with tracer.step("shortlist", inputs={"top_k": cfg.top_k, "max_per_lens": cfg.max_per_lens}) as st:
             top = shortlist(candidates, scores, cfg.top_k, cfg.max_per_lens)
+            if cfg.human_mix and cfg.top_k >= 2:
+                top = human_mix(candidates, scores, top, cfg.top_k)
             score_by_id = {s.prompt_id: s for s in scores}
             st.output(shortlist=[{"id": c.id, "score": score_by_id[c.id].score, "mode": c.mode, "lens": c.lens, "concept": c.concept} for c in top])
         say(f"3. judged {len(scores)}; shortlisted {len(top)}:")

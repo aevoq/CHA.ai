@@ -240,6 +240,7 @@ body.focus .hud{display:block}
           <div><label for="budget">Budget cap (USD)</label>
             <input type="number" id="budget" value="15" min="1" step="1"></div>
         </div>
+        <label class="check"><input type="checkbox" id="humanMix"> One with people + one without (2 videos)</label>
         <label class="check"><input type="checkbox" id="skipVideo"> Storyboards only (no video, ~$1)</label>
       </details>
 
@@ -594,14 +595,15 @@ async function loadRecent(){
 
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function opts(){ return { model: $('model').value, quality: $('quality').value, shots: +$('shots').value,
-  topk: +$('topk').value, budget: +$('budget').value, skipVideo: $('skipVideo').checked }; }
+  topk: $('humanMix').checked ? Math.max(2, +$('topk').value) : +$('topk').value, budget: +$('budget').value,
+  skipVideo: $('skipVideo').checked, humanMix: $('humanMix').checked }; }
 function estimate(){
   const o = opts();
   if (o.skipVideo) return $('estimate').textContent = 'Storyboards and judging only · about $1 · a few minutes';
   const usd = o.topk * o.shots * 5 * RATE[o.quality][o.model] + 1.5;
   $('estimate').textContent = `About $${usd.toFixed(2)} · ${o.topk} ad${o.topk > 1 ? 's' : ''} rendered and judged · ~${o.shots === 3 ? '10–15' : '5–8'} min`;
 }
-['model', 'quality', 'shots', 'topk', 'skipVideo'].forEach(id => $(id).addEventListener('change', estimate)); estimate();
+['model', 'quality', 'shots', 'topk', 'skipVideo', 'humanMix'].forEach(id => $(id).addEventListener('change', estimate)); estimate();
 
 // ---- brief parsing: "# Title", "URL: ...", rest = brief text
 function loadBriefText(text){

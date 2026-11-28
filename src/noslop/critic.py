@@ -21,6 +21,20 @@ MOVES = [("static", "locked-off", "locked off"), ("push-in", "push in"), ("pull 
          ("dolly",), ("tracking",), ("crane",), ("overhead", "top-down"), ("handheld",), ("orbit",), ("zoom",),
          ("tilt",), ("whip",)]  # synonym groups: one group = one move
 SOUND = re.compile(r"\b(sfx|ambient|ambience|music|dialogue|silence|silent|foley)\b|\"", re.I)
+HUMAN = re.compile(r"\b(person|people|man|men|woman|women|boy|girl|kid|kids|child|children|teen\w*|toddler|baby|"
+                   r"he|she|him|her|his|they|someone|crowd|audience|customer|barista|driver|runner|player|athlete|chef|"
+                   r"worker|vendor|producer|musician|dj|dancer|student|founder|mum|dad|grandma|grandpa|friend|couple|"
+                   r"hand|hands|finger|fingers|face|faces|arm|arms|foot|feet|leg|legs|silhouette|figure|figures)\b", re.I)
+
+
+def has_humans(c) -> bool:
+    """True if any shot puts a person (or a body part) on screen, judged from the shot specs."""
+    shots = c.shots or [{"scene": c.scene}]
+    return any(HUMAN.search(" ".join(str(sh["scene"].get(k, "")) for k in ("subject", "action", "beats", "consequence",
+                                                                          "context", "framing", "final_frame")))
+               for sh in shots)
+
+
 SCREEN = re.compile(r"\b(screen|laptop|monitor|phone|tablet|app|notes?|notepad|document|summary|transcript|ui|"
                     r"dashboard|email|inbox|calendar|slide)s?\b", re.I)
 SCREEN_SAFE = re.compile(r"\b(blur\w*|out of focus|soft focus|soft and out|defocus\w*|bokeh|abstract|shapes?|blocks?|"

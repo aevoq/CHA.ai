@@ -33,6 +33,8 @@ uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 uv run noslop briefs/hidden-1.md briefs/hidden-2.md -k 1 -m kling-v4 --budget 4
 ```
 
+**People or no people:** `-k 2 --human-mix` makes one video with people and one with **no people at all**. The object-only batch is told to show no person, face or hand, and the shortlist checks each storyboard's shots for people. The web app has a checkbox for this.
+
 **How many videos:** there is no video judge, so the harness renders exactly the videos you ask for with `-k` (default 1) and finishes every one (`final.mp4`, `final_2.mp4`, ...). Rendering more and picking one would only waste money and time. `--winner-only` finishes just the top one.
 
 Speed settings. Our fal account runs only **2 requests at a time**, so the harness keeps the number of fal calls low:

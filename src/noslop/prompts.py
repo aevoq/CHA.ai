@@ -388,6 +388,7 @@ async def generate_prompts(
     model: str | None = None,
     batch_timeout_s: float = BATCH_TIMEOUT_S,
     min_batches: int | None = None,  # default: half the batches (at least 3)
+    no_humans_object: bool = False,  # object-only batches allow NO people at all (for --human-mix)
 ) -> list[PromptCandidate]:
     rng = rng or random.Random()
     product_block = (
@@ -453,6 +454,9 @@ async def generate_prompts(
         # comedy batches also get a few brand-safe meme formats (taste_miner/meme_miner.py), if the library exists
         meme_text, meme_names = knowledge.meme_block(rng) if mode and mode["key"] == "comedy" else ("", [])
         mode_block += meme_text
+        if no_humans_object and mode and mode["key"] == "object_only":
+            mode_block += ("NO PEOPLE in this batch: no person, face, hand, finger or silhouette anywhere on screen - "
+                           "objects, places, light and sound only. Don't name people in any shot field.\n")
         mode_fields = (
             f'  "mode": "{mode["key"]}",\n'
             f'  "mode_plan": the mode\'s fill-in template as an object (every field, one short phrase each; '

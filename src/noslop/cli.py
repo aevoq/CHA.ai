@@ -51,6 +51,8 @@ def main() -> None:
     ap.add_argument("--recalibrate", action="store_true",
                     help="let the judge re-check scores when the batch median is far from 70 (+~2 min; rarely "
                          "changes the ranking)")
+    ap.add_argument("--human-mix", action="store_true",
+                    help="with -k 2: one video with people and one with no people at all (product, places, light only)")
     ap.add_argument("--winner-only", action="store_true",
                     help="finish only the top video (default: every rendered video is finished as final.mp4, "
                          "final_2.mp4, ... - there is no video judge, so render exactly the videos you need with -k)")
@@ -102,6 +104,7 @@ def main() -> None:
         end_card=not a.no_endcard,
         revise=not a.no_revise,
         finish_all=not a.winner_only,
+        human_mix=a.human_mix,
         rejudge=a.rejudge,
         coach=a.coach,
         chain_shots=a.chain_shots,

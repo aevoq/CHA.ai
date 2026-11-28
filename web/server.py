@@ -205,6 +205,8 @@ def new_job(payload: dict) -> dict:
             "--budget", str(float(opts.get("budget", 15)))]
     if opts.get("skipVideo"):
         args.append("--skip-video")
+    if opts.get("humanMix"):
+        args.append("--human-mix")
 
     image = payload.get("image")
     if image and image.get("dataUrl", "").startswith("data:"):
