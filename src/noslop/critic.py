@@ -25,7 +25,7 @@ HUMAN = re.compile(r"\b(person|people|man|men|woman|women|boy|girl|kid|kids|chil
                    r"he|she|him|her|his|they|someone|crowd|audience|customer|barista|driver|runner|player|athlete|chef|"
                    r"worker|vendor|producer|musician|dj|dancer|student|founder|mum|dad|grandma|grandpa|friend|couple|"
                    r"hand|hands|finger|fingers|face|faces|arm|arms|foot|feet|leg|legs|silhouette|figure|figures|"
-                   r"sock|socks|glove|gloves|sleeve|sleeves|wearing|worn|wears)\b", re.I)
+                   r"sock|socks|glove|gloves|sleeve|sleeves|wearing|wears)\b", re.I)
 
 
 def has_humans(c) -> bool:
