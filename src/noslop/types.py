@@ -27,6 +27,8 @@ class PromptCandidate(BaseModel):
     # multi-shot storyboard: [{"n", "purpose", "transition": "first"|"cut"|"continue", "duration_s", "scene", "prompt"}]
     # `prompt` above is then the whole storyboard as a timed shot list (what the judge reads)
     shots: list[dict] = []
+    twist: str = ""  # the one retellable twist (craft guide)
+    music_brief: str = ""  # desired score under the whole ad (not rendered yet)
     duration_s: int = Field(ge=3, le=30)
     aspect_ratio: str = "16:9"
     rationale: str = ""  # why this should engage the viewer
