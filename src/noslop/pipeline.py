@@ -11,6 +11,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import llm
+from . import critic
+from .brief_read import as_block, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
 from .product_image import find_product_ref
@@ -175,17 +177,26 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             st.output(chars=len(insights), insights=insights)
         print(f"1. insights: {len(insights)} chars")
 
+        # 1b. brief read: what the product does + the obvious ideas to ban (cached per brief)
+        br = await read_brief(brief, brief_dir / "brief_read.json", tracer,
+                              product_description=ref.description if ref else "",
+                              refresh=cfg.refresh_product, model=cfg.llm_model)
+        br_block = as_block(br) if br else ""
+        print(f"1b. brief read: {len(br.obvious_ideas) if br else 0} obvious ideas banned")
+
         # 2. generate prompts
         history = load_concept_history(brief_dir) if cfg.use_history else []
         candidates = await generate_prompts(
             brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed), model=cfg.llm_model,
-            product_description=ref.description if ref else "", avoid_concepts=history,
+            product_description=ref.description if ref else "", avoid_concepts=history, brief_read_block=br_block,
         )
         _dump(run_dir / "prompts.json", candidates)
         print(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
 
         # 3. judge prompts + shortlist
-        scores = await prompt_judge.judge(brief, candidates, tracer)
+        judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")})
+        scores = await prompt_judge.judge(judge_brief, candidates, tracer)
+        scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)
         with tracer.step("shortlist", inputs={"top_k": cfg.top_k, "max_per_lens": cfg.max_per_lens}) as st:
             top = shortlist(candidates, scores, cfg.top_k, cfg.max_per_lens)

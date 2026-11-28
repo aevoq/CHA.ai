@@ -44,72 +44,105 @@ LENSES = [
     "intimate portrait: a face, a reaction, the emotion the product creates",
 ]
 
-SYSTEM = """You are an award-winning creative director who writes prompts for frontier text-to-video models (Kling, Seedance, Veo, Wan, MiniMax).
-You know what these models render well and what they botch. Treat each prompt as a structured creative brief, not a list of buzzwords.
+SYSTEM = """You are an award-winning creative director planning single-shot video ads for frontier text-to-video models
+(Kling, Seedance, Veo, Wan, MiniMax). You plan each shot as a structured spec, like a shot brief for a cinematographer;
+code turns your spec into the final prose prompt.
 
-Write every concept with the S.C.E.N.E. structure (each field is 1-2 plain sentences):
-- Subject: exactly what is on screen. ONE clear subject, described physically and concretely from facts in the brief
-  (materials, colour, shape, size). Never invent product features.
-- Context: environment, lighting, time of day, colour palette.
-- Event: ONE clear, simple physical action or interaction - the single thing that happens. Open on the problem, tension
-  or context and let the product resolve it. The hook must land in the first 2 seconds and be VISUALLY SURPRISING:
-  an unexpected image, scale, juxtaposition or reaction a viewer has not seen in an ad before - never a quiet,
-  ordinary opener (a dripping tap, someone sitting at a desk, a product just resting). Simple to render, but striking.
-- Nuance: camera + lens + mood. Use ONE simple camera move from: locked-off static, slow push-in, pull back, slow pan,
-  dolly, tracking, crane, overhead, smooth handheld, selfie-style handheld. Add lens/depth of field and mood.
-  Never complex moves (fast orbits, 360 spins, whip pans) - they cause morphing.
-- Exclusions: what to leave out to avoid AI glitches, tailored to this shot (e.g. no distorted hands, no extra products,
-  no fake logos, no distorted labels, no on-screen text, no background clutter, no morphing).
-Plus:
-- Audio: one line on sound (music feel, foley, ambience) - several models generate audio.
-- Final frame: a strong, memorable end frame that leaves clean negative space (state where) so a title/CTA can be
-  overlaid in editing later.
+What the research on these models says (follow it):
+- One camera move, one subject action, one lighting recipe per shot. Stacked moves or actions merge or get ignored.
+- Concrete, photographable nouns beat hype adjectives. NEVER use: stunning, beautiful, cinematic, epic, masterpiece,
+  breathtaking, gorgeous, amazing, 8k, 4k, hyper-realistic, award-winning. Describe technique instead of naming directors.
+- Say what you want, not what you don't. Use a negative only for one specific risk.
+- Physical action needs a VISIBLE CONSEQUENCE (dust lifts, liquid ripples, the speaker grille buzzes) or it won't render.
+- Shorter prompts are followed more reliably. A simple shot needs ~40-70 words in total; never pad.
+- Shorter clips follow instructions better: default 5 s. Use 6-8 s only for a shot with 2-3 timed beats.
+- Multi-step action written as prose collapses into one mushy motion. If a shot truly needs 2-3 beats, give them as
+  timecoded beats; otherwise give one action.
+- State the sound explicitly with labels - "SFX: ...", "Ambient: ...", dialogue in quotes - and write "No music." when you
+  mean it; silence on sound gets you random music.
+
+What advertising adds (Google ABCD):
+- ATTRACT: the first 2 seconds decide everything - a surprising image, tight framing and a sound cue from frame one.
+  No slow establishing shot, no quiet ordinary opener.
+- BRAND: the product is clearly visible within the first 2 seconds and doing its real job, not just on the end card.
+- CONNECT: humour or genuine feeling; polish won't rescue a flat idea.
+- DIRECT: titles and the call to action are added later in code - leave clean negative space in the final frame.
+- Sameness is the slop: your competitor is the median AI ad. Never use the banned obvious ideas.
 
 Hard rules:
-- The product must DO ITS REAL JOB on screen: its actual function from the brief (e.g. recording a sound and playing it
-  back, brewing, running, transcribing) causes the event. Never a magic remote that controls the world, never a prop.
-- At most ONE moving subject (one person, one animal or one object). No crowds, flocks, swarms, dozens of objects,
-  synchronised groups, or chains of actions - one cause, one effect.
-- Never name or quote text printed on the product (key labels, logos, screen text); describe colours and shapes instead.
-- One continuous 5-8 s shot. No cuts, no multi-scene montages.
-- Never ask the model to render legible text, headlines, prices, UI, slogans or exact logos.
-- No real celebrities or identifiable real people.
-- Avoid generic ad clichés (people smiling at camera, stock "lifestyle" montage, "teleprompter" energy, forced product placement).
+- The product must DO ITS REAL JOB on screen: its actual function from the brief causes the event. Never a magic remote
+  that controls the world, never a prop.
+- At most ONE moving subject (one person, one animal or one object). No crowds, flocks, swarms, dozens of objects or
+  synchronised groups.
+- Never ask the model to render text: no signage, labels, slogans or logos, and never name or quote text printed on the
+  product - describe colours and shapes instead. Dialogue in the audio line is fine (short).
+- One continuous shot, no cuts. No real celebrities or identifiable real people.
 """
 
 BATCH_TEMPLATE = """# Brief
 {brief}
 
-{product_block}{insights_block}{history_block}# Your task
-Write {n} distinct video concepts for this brief, all under this creative lens:
+{brief_read_block}{product_block}{insights_block}{history_block}# Your task
+Write {n} distinct single-shot video ads for this brief, all under this creative lens:
   LENS: {lens}
 Wildcard constraint for this batch (interpret loosely): {wildcard}
 
 Within the batch, vary subject, setting, camera move, pacing and emotional tone - no two should feel alike.
-Keep the whole concept tight: about 60-130 words across all fields.
 
-Return ONLY a JSON array of {n} objects with keys:
+Return ONLY a JSON array of {n} objects. Every text field is plain English, one short sentence or phrase:
   "concept": one-line idea,
-  "subject", "context", "event", "nuance", "exclusions", "audio", "final_frame": the S.C.E.N.E. fields (plain sentences),
-  "duration_s": integer 5-8 (shorter is fine if the idea is tight),
+  "framing": framing + angle + lens + depth of field (e.g. "Tight close-up, low angle, 85mm, shallow depth of field"),
+  "camera_move": exactly ONE of: locked-off static, slow push-in, slow pull back, slow pan, dolly, tracking, crane,
+                 overhead, smooth handheld, selfie-style handheld,
+  "subject": the subject with only the details that must stay stable{subject_hint},
+  "action": the ONE action (omit or leave "" when you use beats),
+  "beats": [] or 2-3 objects {{"t": "00:00-00:02", "beat": "..."}} covering the whole clip - only if the shot truly needs them,
+  "consequence": what visibly changes because of the action,
+  "context": 3-5 visible elements of the setting, comma-separated,
+  "light": light source and quality (e.g. "hard sodium streetlight from the left"),
+  "palette": 3-5 named colours,
+  "audio": labelled sound brief, e.g. "SFX: ... Ambient: ... No music.",
+  "final_frame": the last image, with clean negative space for a title (say where),
+  "guard": "" or ONE specific risk phrased positively (e.g. "hands stay out of frame"),
+  "product_visible_s": seconds until the product is first clearly visible (aim for 0-2),
+  "duration_s": integer 4-8 (5 unless beats need more),
   "aspect_ratio": "16:9" (YouTube/landscape) or "9:16" (Reels/TikTok) - pick what suits the concept,
   "rationale": one sentence on why a viewer would keep watching
 """
 
-SCENE_FIELDS = ("subject", "context", "event", "nuance", "audio", "final_frame", "exclusions")
+SCENE_FIELDS = ("framing", "camera_move", "subject", "action", "consequence", "context", "light", "palette",
+                "audio", "final_frame", "guard", "product_visible_s")
 
 
-def assemble_prompt(scene: dict[str, str]) -> str:
-    """Join S.C.E.N.E. fields in a fixed order so every model sees the same structure."""
-    parts = [scene.get("subject", ""), scene.get("context", ""), scene.get("event", ""), scene.get("nuance", "")]
+def _sentence(text: str) -> str:
+    t = text.strip().rstrip(".")
+    return (t[0].upper() + t[1:] + ".") if t else ""
+
+
+def assemble_prompt(scene: dict[str, str], beats: list[dict] | None = None) -> str:
+    """Render a shot spec as plain prose in the research's order: cinematography, subject, action (or timecoded
+    beats), consequence, context, light + palette, audio, final frame, guard - then repeat the camera cue last,
+    because some models weight the end of the prompt."""
+    move = scene.get("camera_move", "").strip()
+    parts = [_sentence(", ".join(x for x in (scene.get("framing", "").strip().rstrip("."), move) if x)),
+             _sentence(scene.get("subject", ""))]
+    if beats:
+        parts.append(" ".join(f"[{b['t']}] {_sentence(b['beat'])}" for b in beats))
+    else:
+        parts.append(_sentence(scene.get("action", "")))
+    parts += [_sentence(scene.get("consequence", "")), _sentence(scene.get("context", ""))]
+    light, palette = scene.get("light", "").strip().rstrip("."), scene.get("palette", "").strip().rstrip(".")
+    if light or palette:
+        parts.append(_sentence("; ".join(x for x in (light, f"palette: {palette}" if palette else "") if x)))
     if scene.get("audio"):
-        parts.append(f"Audio: {scene['audio']}")
+        parts.append(_sentence(scene["audio"]))
     if scene.get("final_frame"):
-        parts.append(f"Final frame: {scene['final_frame']}")
-    if scene.get("exclusions"):  # already phrased as "no X, no Y"
-        ex = scene["exclusions"].strip()
-        parts.append(ex[0].upper() + ex[1:])
-    return " ".join(p.strip().rstrip(".") + "." for p in parts if p and p.strip())
+        parts.append(f"Final frame: {_sentence(scene['final_frame'])}")
+    parts.append(_sentence(scene.get("guard", "")))
+    if move:
+        parts.append(f"Camera: {move.rstrip('.')}.")
+    return " ".join(p for p in parts if p)
+
 
 WILDCARDS = [
     "no humans on screen",
@@ -167,6 +200,7 @@ async def generate_prompts(
     insights: str = "",
     product_description: str = "",
     avoid_concepts: list[str] | None = None,
+    brief_read_block: str = "",
     rng: random.Random | None = None,
     model: str | None = None,
 ) -> list[PromptCandidate]:
@@ -175,8 +209,8 @@ async def generate_prompts(
         "# Product reference photo\n"
         "A real photo of the product is given to the video model as a reference, so its look is locked in. "
         f"In the photo: {product_description}\n"
-        "Keep the Subject consistent with this description, but put it in any context and story you like - "
-        "the photo is NOT the first frame.\n\n"
+        "Because the photo carries the product's identity, keep the subject field SHORT (identity is locked) and spend "
+        "words on action and motion. Put it in any context and story you like - the photo is NOT the first frame.\n\n"
         if product_description
         else ""
     )
@@ -202,8 +236,9 @@ async def generate_prompts(
         size = min(batch_size, n - i * batch_size)
         lens, wildcard = lenses[i], rng.choice(WILDCARDS)
         user = BATCH_TEMPLATE.format(
-            brief=brief.text, product_block=product_block, insights_block=insights_block,
-            history_block=history_block, n=size, lens=lens, wildcard=wildcard,
+            brief=brief.text, brief_read_block=brief_read_block, product_block=product_block,
+            insights_block=insights_block, history_block=history_block, n=size, lens=lens, wildcard=wildcard,
+            subject_hint=" (keep it to ~10 words: a reference photo locks the product's look)" if product_description else "",
         )
         with tracer.step(
             f"generate-prompts-batch-{i + 1}",
@@ -217,17 +252,22 @@ async def generate_prompts(
             out: list[PromptCandidate] = []
             for item in raw[:size]:
                 try:
-                    scene = {k: str(item[k]).strip() for k in SCENE_FIELDS if item.get(k)}
-                    if not {"subject", "event"} <= scene.keys():
+                    scene = {k: str(item[k]).strip() for k in SCENE_FIELDS if item.get(k) not in (None, "")}
+                    beats = [b for b in (item.get("beats") or []) if isinstance(b, dict) and b.get("beat")][:3]
+                    for b in beats:
+                        b["t"] = str(b.get("t") or "").strip() or "00:00-00:02"
+                    if beats:
+                        scene["beats"] = json.dumps(beats)
+                    if "subject" not in scene or not (scene.get("action") or beats):
                         continue
                     out.append(
                         PromptCandidate(
                             id="",  # assigned after gather
                             lens=lens,
                             concept=str(item.get("concept", "")),
-                            prompt=assemble_prompt(scene),
+                            prompt=assemble_prompt(scene, beats),
                             scene=scene,
-                            duration_s=max(5, min(8, int(item.get("duration_s", 6)))),
+                            duration_s=max(4, min(8, int(item.get("duration_s", 5)))),
                             aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
                             rationale=str(item.get("rationale", "")),
                         )
