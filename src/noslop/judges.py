@@ -130,6 +130,9 @@ class AdPromptJudge:
 
     batch_size = 25  # one LLM call judges a whole batch (and spots near-duplicates within it)
     extra_guidance = ""  # set per run by the pipeline (brief read + team research) -> guidance.md
+    coach_top = int(os.environ.get("NOSLOP_JUDGE_COACH_TOP", "0"))  # pipeline sets top_k when revising
+    recalibrate: bool | None = None  # None = judge default (on); the re-judge of revisions turns it off
+    stage = "prompt_judge"  # output folder + trace step prefix ("rejudge" for the second pass)
     # Gemini 2.5 Pro list price, for the spend ledger (their provider doesn't return usage)
     usd_per_in_tok, usd_per_out_tok = 1.25 / 1e6, 10.0 / 1e6
 
@@ -143,7 +146,8 @@ class AdPromptJudge:
         # gemini-2.5-pro now 404s for new API users ("no longer available"); use the current Pro unless .env says otherwise
         os.environ.setdefault("GEMINI_MODEL", "gemini-3.1-pro-preview")
 
-        root = tracer.out_path.parent / "prompt_judge"
+        root = tracer.out_path.parent / self.stage
+        step_prefix = "judge-prompts" if self.stage == "prompt_judge" else f"{self.stage}-prompts"
         batches = [candidates[i : i + self.batch_size] for i in range(0, len(candidates), self.batch_size)]
 
         async def one(i: int, batch: list[PromptCandidate]) -> list[PromptScore]:
@@ -153,7 +157,7 @@ class AdPromptJudge:
             for c in batch:
                 (pdir / f"{c.id}.txt").write_text(c.prompt, encoding="utf-8")
             (d / "brief.md").write_text(brief.text, encoding="utf-8")
-            with tracer.step(f"judge-prompts-batch-{i + 1}", model="judge/ (see tool_calls)",
+            with tracer.step(f"{step_prefix}-batch-{i + 1}", model="judge/ (see tool_calls)",
                              inputs={"judge": "AdPromptJudge", "ids": [c.id for c in batch], "dir": str(d)}) as st:
                 try:
                     # guidance.md = the team's own JUDGE_GUIDANCE notes (if set) + this run's generated guidance
@@ -166,11 +170,11 @@ class AdPromptJudge:
                     if texts:
                         guidance = d / "guidance.md"
                         guidance.write_text("\n\n".join(texts) + "\n", encoding="utf-8")
-                    # coaching plans aren't used by the pipeline and cost an extra call (~1-2 min on the clock
-                    # for hidden briefs): off unless NOSLOP_JUDGE_COACH_TOP is set. Recalibration stays on.
+                    # coaching (a full improvement plan for the top scorers) feeds the revise step; it costs one
+                    # extra call, so it's only on when the pipeline asks for it (coach_top = top_k)
                     res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
-                                                  guidance_path=guidance,
-                                                  coach_top=int(os.environ.get("NOSLOP_JUDGE_COACH_TOP", "0")))
+                                                  guidance_path=guidance, coach_top=self.coach_top,
+                                                  recalibrate=self.recalibrate)
                 except Exception as e:
                     st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
                     say(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
@@ -198,7 +202,9 @@ class AdPromptJudge:
                     out.append(PromptScore(prompt_id=pid, score=round(r["weighted"] / 10, 2),
                                            breakdown={**{k: float(v) for k, v in r["scores"].items()},
                                                       "weighted_100": float(r["weighted"])},
-                                           notes=note))
+                                           notes=note,
+                                           feedback={k: r.get(k) for k in ("score_reasons", "strengths", "failures",
+                                                                           "fix", "coaching") if r.get(k)}))
                 st.output(scored=len(out), excluded=excluded, top2=res["top2"],
                           slop_baseline=res["slop_baseline"], no_winner_reason=res["no_winner_reason"],
                           guidance_file=res.get("guidance_file"), guidance_applied=res.get("guidance_applied"),

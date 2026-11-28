@@ -42,6 +42,8 @@ def main() -> None:
     ap.add_argument("--prompts", default="", help="with --from-run: comma-separated prompt ids to render, e.g. p01,p04")
     ap.add_argument("--no-voiceover", action="store_true", help="finish without a voice-over")
     ap.add_argument("--no-endcard", action="store_true", help="finish without the brand end card")
+    ap.add_argument("--no-revise", action="store_true",
+                    help="skip revising the shortlist from the judge's feedback (saves ~3 min and ~$0.50)")
     ap.add_argument("--music", default="lyria", choices=["lyria", "cassette", "elevenlabs", "none"],
                     help="music bed under the finished ad: lyria ~$0.10 (default), cassette ~$0.02, elevenlabs ~$0.60")
     ap.add_argument("--skip-video", action="store_true", help="stop after shortlisting (cheap prompt-stage testing)")
@@ -73,6 +75,7 @@ def main() -> None:
         use_history=not a.no_history,
         voiceover=not a.no_voiceover,
         end_card=not a.no_endcard,
+        revise=not a.no_revise,
         music=None if a.music == "none" else a.music,
         from_run=a.from_run,
         prompt_ids=[x.strip() for x in a.prompts.split(",") if x.strip()],

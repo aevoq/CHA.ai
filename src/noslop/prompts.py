@@ -277,6 +277,62 @@ def load_insights(brief: Brief, insights_dir: Path, extra: list[Path] | None = N
     return "\n\n".join(c for c in chunks if c)
 
 
+def writer_system() -> str:
+    """The prompt writer's system prompt: research rules + the team's craft guide."""
+    guide = knowledge.craft_guide()
+    return SYSTEM + (
+        "\n\n# Craft guide from our research on over-performing promo videos (moves to choose from, not a checklist)\n"
+        + guide + "\n\n# What our pipeline can and can't do\n" + knowledge.PIPELINE_LIMITS if guide else "")
+
+
+def candidate_from_item(item: dict, shots: int, lens: str, mode_key: str = "") -> PromptCandidate | None:
+    """One storyboard JSON object (as the writer returns it) -> PromptCandidate (id unset). None if unusable."""
+    parsed = parse_storyboard(item, shots)
+    if parsed is None:
+        return None
+    sb, total = parsed
+    concept = str(item.get("concept", ""))
+    twist = str(item.get("twist", "")).strip()
+    tos = str(item.get("twist_on_screen", "")).strip()
+    if tos:
+        twist = f"{twist} | on screen: {tos}"
+    plan = item.get("mode_plan") if isinstance(item.get("mode_plan"), dict) else {}
+    plan = {str(k): "; ".join(map(str, v)) if isinstance(v, list) else str(v)
+            for k, v in plan.items() if v not in (None, "", [])}
+    return PromptCandidate(
+        id="",
+        lens=lens,
+        concept=concept,
+        prompt=storyboard_text(concept, sb, twist, mode_key, plan) if len(sb) > 1 else sb[0]["prompt"],
+        scene=sb[0]["scene"],
+        shots=sb,
+        twist=twist,
+        mode=mode_key,
+        mode_plan=plan,
+        music_brief=str(item.get("music_brief", "")),
+        duration_s=total,
+        aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
+        rationale=str(item.get("rationale", "")),
+    )
+
+
+def item_from_candidate(c: PromptCandidate) -> dict:
+    """The inverse of candidate_from_item: the storyboard as the writer's JSON, for revision."""
+    twist, _, tos = c.twist.partition(" | on screen: ")
+    shots = []
+    for sh in c.shots:
+        sc = dict(sh["scene"])
+        sc.pop("light", None), sc.pop("palette", None)
+        beats = json.loads(sc.pop("beats")) if sc.get("beats") else []
+        shots.append({"purpose": sh["purpose"], "transition": sh["transition"], "duration_s": sh["duration_s"],
+                      **sc, "beats": beats})
+    first = c.shots[0]["scene"] if c.shots else c.scene
+    return {"concept": c.concept, "aspect_ratio": c.aspect_ratio, "light": first.get("light", ""),
+            "palette": first.get("palette", ""), "rationale": c.rationale, "twist": twist, "twist_on_screen": tos,
+            **({"mode": c.mode, "mode_plan": c.mode_plan} if c.mode else {}),
+            "music_brief": c.music_brief, "shots": shots}
+
+
 async def generate_prompts(
     brief: Brief,
     tracer: Tracer,
@@ -337,9 +393,7 @@ async def generate_prompts(
         while len(lenses) < n_batches:
             lenses.append(rng.choice(pool))
     guide = knowledge.craft_guide()
-    system = SYSTEM + (
-        "\n\n# Craft guide from our research on over-performing promo videos (moves to choose from, not a checklist)\n"
-        + guide + "\n\n# What our pipeline can and can't do\n" + knowledge.PIPELINE_LIMITS if guide else "")
+    system = writer_system()
     insights_block = (
         "# What makes great videos (research notes - use as inspiration, do not copy)\n" + insights + "\n\n"
         if insights
@@ -381,37 +435,9 @@ async def generate_prompts(
             out: list[PromptCandidate] = []
             for item in raw[:size]:
                 try:
-                    parsed = parse_storyboard(item, shots)
-                    if parsed is None:
-                        continue
-                    sb, total = parsed
-                    concept = str(item.get("concept", ""))
-                    twist = str(item.get("twist", "")).strip()
-                    tos = str(item.get("twist_on_screen", "")).strip()
-                    if tos:
-                        twist = f"{twist} | on screen: {tos}"
-                    plan = item.get("mode_plan") if isinstance(item.get("mode_plan"), dict) else {}
-                    plan = {str(k): "; ".join(map(str, v)) if isinstance(v, list) else str(v)
-                            for k, v in plan.items() if v not in (None, "", [])}
-                    mkey = mode["key"] if mode else ""
-                    out.append(
-                        PromptCandidate(
-                            id="",  # assigned after gather
-                            lens=lens,
-                            concept=concept,
-                            prompt=storyboard_text(concept, sb, twist, mkey, plan) if len(sb) > 1
-                            else sb[0]["prompt"],
-                            scene=sb[0]["scene"],
-                            shots=sb,
-                            twist=twist,
-                            mode=mkey,
-                            mode_plan=plan,
-                            music_brief=str(item.get("music_brief", "")),
-                            duration_s=total,
-                            aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
-                            rationale=str(item.get("rationale", "")),
-                        )
-                    )
+                    c = candidate_from_item(item, shots, lens, mode["key"] if mode else "")
+                    if c is not None:
+                        out.append(c)
                 except (KeyError, TypeError, ValueError):
                     continue
             st.output(count=len(out))

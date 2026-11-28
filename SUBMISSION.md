@@ -31,7 +31,8 @@ Our system turns a brief into a finished ad in four stages, and every stage writ
    - It applies hard fails. Any hard fail, or a brief fit below 3, removes the storyboard.
    - The harness writes the judge a guidance file for each run. It holds the brief's recognition test (a viewer must know whose ad it is before the end card), the brand codes, the brief's banned obvious ideas, the research checks from `critic_rubric.md`, and the shared and per-mode checks from `ad_mode.md`.
    - A free rule-based critic then subtracts points for breaking the prompting research: hype words, more than one camera move, over-long prompts, the product not visible within 2 s, music inside shots, and so on.
-   - The top storyboards are shortlisted, with a cap on how many can share one format.
+   - The top storyboards are shortlisted. The shortlist takes the best storyboard of each ad mode first, then fills by score with a cap per format.
+   - **Revision loop:** the judge's per-criterion reasons and coaching plans (what to keep, priority fixes with example rewrites, model risks) go back to the writer model, which revises each shortlisted storyboard. Originals and revisions are re-judged side by side in one call, and a revision is kept only if it beats its original.
 
 ## How to run
 

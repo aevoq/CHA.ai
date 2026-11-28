@@ -13,6 +13,7 @@ from pathlib import Path
 from .log import say
 from . import llm
 from . import critic, knowledge
+from .revise import revise_shortlist
 from .brief_read import as_block, judge_guidance, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
@@ -45,6 +46,7 @@ class RunConfig:
     use_history: bool = True
     voiceover: bool = True
     end_card: bool = True
+    revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
     music: str | None = "lyria"  # music bed model (noslop.music.MODELS) or None
     from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
     prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
@@ -231,6 +233,10 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
                                                    + ("\n\n" + checks if checks else "")
                                                    + ("\n\n" + modes_g if modes_g else "")})
+        if cfg.revise and hasattr(prompt_judge, "coach_top"):
+            # the judge's improvement plans feed the revise step; +2 because our shortlist is mode-diverse,
+            # so it can pick a storyboard just below the judge's own top k
+            prompt_judge.coach_top = cfg.top_k + 2
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
         scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)
@@ -238,9 +244,23 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
             top = shortlist(candidates, scores, cfg.top_k, cfg.max_per_lens)
             score_by_id = {s.prompt_id: s for s in scores}
             st.output(shortlist=[{"id": c.id, "score": score_by_id[c.id].score, "mode": c.mode, "lens": c.lens, "concept": c.concept} for c in top])
+        say(f"3. judged {len(scores)}; shortlisted {len(top)}:")
+        if cfg.revise and top:
+            # 3b. revise the shortlist from the judge's feedback; keep a revision only if it beats its original
+            for c in top:
+                say(f"   {c.id} {score_by_id[c.id].score:5.2f}  {('[' + c.mode + '] ') if c.mode else ''}{c.concept[:90]}")
+            first_ids = [c.id for c in top]
+            top, scores, rev_report = await revise_shortlist(
+                judge_brief, top, scores, prompt_judge, tracer, brief_read_block=br_block,
+                product_description=ref.description if ref else "", model=cfg.llm_model)
+            score_by_id = {s.prompt_id: s for s in scores}
+            _dump(run_dir / "prompt_scores.json", scores)
+            (run_dir / "revisions.json").write_text(json.dumps(rev_report, indent=2), encoding="utf-8")
+            kept = sum(1 for c in top if c.id not in first_ids)
+            say(f"3b. revised from judge feedback: {kept}/{len(top)} revisions beat their original"
+                + ("" if "skipped" not in rev_report else f" (skipped: {rev_report['skipped']})") + ":")
         _dump(run_dir / "shortlist.json", top)
         save_concept_history(brief_dir, run_id, top)
-        say(f"3. judged {len(scores)}; shortlisted {len(top)}:")
     for c in top:
         sc = score_by_id.get(c.id)
         say(f"   {c.id} {sc.score if sc else 0:5.2f}  {('[' + c.mode + '] ') if c.mode else ''}{c.concept[:90]}")

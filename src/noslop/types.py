@@ -40,6 +40,8 @@ class PromptScore(BaseModel):
     prompt_id: str
     score: float  # higher is better; scale is up to the judge
     breakdown: dict[str, float] = {}
+    # judge feedback the reviser can act on: score_reasons, strengths, failures, fix, coaching (improvement plan)
+    feedback: dict = {}
     notes: str = ""
 
 

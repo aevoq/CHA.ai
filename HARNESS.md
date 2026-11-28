@@ -107,6 +107,11 @@ Other details:
 ## How prompts are written (from the prompting research)
 
 - **Brief read (step 1b, cached in `outputs/<brief>/brief_read.json`)**: one LLM call works out what the product physically *does*, the facts we may use, a see-and-say moment, and the **10 obvious ideas the median AI ad would use**. Those ideas are banned in generation and shown to the judge.
+- **Revise from the judge's feedback (step 3b, `--no-revise` to skip)**:
+  - Chenxi's judge returns a reason behind every criterion score, strengths, failures and a fix. Its coaching pass also gives the top `k+2` scorers an improvement plan: what to keep, priority fixes with example rewrites, a beat plan, and model risks with workarounds.
+  - The writer model revises each shortlisted storyboard from that feedback. It keeps the concept, mode and twist.
+  - Originals and revisions are then judged **together in one call** (same scale, no recalibration), and the critic is applied to both. A revision replaces its original only if it scores higher.
+  - Results go to `revisions.json` and `rejudge/`. The step adds about 3 minutes and $0.50, and it gives up after 210 s and keeps the originals.
 - **Shortlist**: first the best storyboard from each mode, if it scores within 1.5 points of the overall best. Then by score, with at most `--max-per-lens` storyboards from one format. The top storyboard is always included.
 - **Planned voice-over**: storyboards can plan their spoken line (`mode_plan.voiceover_line`, or the comedy setup and button). Finishing uses that line instead of writing a new one, so jokes that depend on a line keep it.
 - **Ad modes (`taste_miner/out/ad_mode.md`, by akxro)**: batches rotate through *comedy*, *hero problem-solver* and *object only*, so every run explores all three. Each batch's format is drawn from the formats its mode suggests, if one is unused and buildable. Each storyboard fills in its mode's template (`mode_plan`, saved in `prompts.json`), and the judge sees a `Mode:` line with its key fields. The shared and per-mode checks go into the judge's per-run guidance file, restated where they assume music or on-screen text, which our pipeline doesn't do.
