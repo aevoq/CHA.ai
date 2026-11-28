@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import llm
 from . import critic, knowledge
-from .brief_read import as_block, read_brief
+from .brief_read import as_block, judge_guidance, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
 from .product_image import find_product_ref
@@ -205,8 +205,13 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
 
         # 3. judge prompts + shortlist
         checks = knowledge.critic_checks()
-        judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
-                                               + ("\n\n" + checks if checks else "")})
+        if hasattr(prompt_judge, "extra_guidance"):
+            # the team judge takes a guidance file: brief read + research go there; it sees the brief as written
+            prompt_judge.extra_guidance = judge_guidance(br, checks)
+            judge_brief = brief
+        else:  # other judges: append the same context to the brief text
+            judge_brief = brief.model_copy(update={"text": brief.text + ("\n\n" + br_block if br_block else "")
+                                                   + ("\n\n" + checks if checks else "")})
         scores = await prompt_judge.judge(judge_brief, candidates, tracer)
         scores = critic.apply(candidates, scores, tracer)  # free research checks, penalise rule breaks
         _dump(run_dir / "prompt_scores.json", scores)

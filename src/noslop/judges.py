@@ -128,6 +128,7 @@ class AdPromptJudge:
     """
 
     batch_size = 25  # one LLM call judges a whole batch (and spots near-duplicates within it)
+    extra_guidance = ""  # set per run by the pipeline (brief read + team research) -> guidance.md
     # Gemini 2.5 Pro list price, for the spend ledger (their provider doesn't return usage)
     usd_per_in_tok, usd_per_out_tok = 1.25 / 1e6, 10.0 / 1e6
 
@@ -154,9 +155,16 @@ class AdPromptJudge:
             with tracer.step(f"judge-prompts-batch-{i + 1}", model="judge/ (see tool_calls)",
                              inputs={"judge": "AdPromptJudge", "ids": [c.id for c in batch], "dir": str(d)}) as st:
                 try:
-                    guidance = os.environ.get("JUDGE_GUIDANCE") or None  # team judging notes (Chenxi's judge)
-                    if guidance and not Path(guidance).is_absolute():
-                        guidance = str(REPO_ROOT / guidance)
+                    # guidance.md = the team's own JUDGE_GUIDANCE notes (if set) + this run's generated guidance
+                    team = os.environ.get("JUDGE_GUIDANCE") or ""
+                    if team and not Path(team).is_absolute():
+                        team = str(REPO_ROOT / team)
+                    texts = [Path(team).read_text(encoding="utf-8").strip()] if team and Path(team).is_file() else []
+                    texts += [self.extra_guidance.strip()] if self.extra_guidance.strip() else []
+                    guidance = None
+                    if texts:
+                        guidance = d / "guidance.md"
+                        guidance.write_text("\n\n".join(texts) + "\n", encoding="utf-8")
                     res = await asyncio.to_thread(run_judge, d / "brief.md", [str(pdir)], d / "out",
                                                   guidance_path=guidance)
                 except Exception as e:
