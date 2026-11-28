@@ -259,6 +259,9 @@ def on_line(job: dict, raw: str) -> None:
             job["voiceover"] = m.group(1).strip("'\"")
         elif m := re.match(r"6\. finished: sung jingle (.+?); card=", text):
             job["voiceover"] = "♪ " + m.group(1).strip("'\"") + " (sung)"
+        if m := re.match(r"also finished: (.+)$", text):
+            job["extra_finals"] = [str(Path(x.strip()) if Path(x.strip()).is_absolute() else REPO / x.strip())
+                                   for x in m.group(1).split(",") if x.strip()]
         if m := re.match(r"final -> (\S+)", text):
             p = Path(m.group(1))
             job["final"] = str(p if p.is_absolute() else REPO / p)
@@ -366,6 +369,7 @@ def public(job: dict) -> dict:
     with LOCK:
         d = {k: job.get(k) for k in keys}
         d["has_video"] = bool(job.get("final"))
+        d["videos"] = (1 if job.get("final") else 0) + len(job.get("extra_finals") or [])
         d["has_trace"] = bool(trace_path(job))
         d["lines"] = len(job["lines"])
         d["stats"] = dict(job.get("stats") or {})
@@ -384,7 +388,9 @@ def trace_path(job: dict) -> Path | None:
 
 def library() -> list[dict]:
     out = []
-    for f in sorted(OUTPUTS.glob("*/final.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+    for f in sorted(OUTPUTS.glob("*/final*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if f.name.endswith("_raw.mp4"):
+            continue
         tr = f.parent / "traces.json"
         out.append({"slug": f.parent.name, "path": str(f.relative_to(REPO)), "mtime": f.stat().st_mtime,
                     "trace": str(tr.relative_to(REPO)) if tr.is_file() else None})
@@ -484,7 +490,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3:
                 return self._json(public(job))
             if parts[3] == "video" and job.get("final"):
-                return self._file(Path(job["final"]))
+                n = int(q.get("n", ["1"])[0] or 1)
+                vids = [job["final"]] + list(job.get("extra_finals") or [])
+                return self._file(Path(vids[min(max(n, 1), len(vids)) - 1]))
             if parts[3] == "trace":
                 tp = trace_path(job)
                 return self._file(tp) if tp else self._json({"error": "no trace yet"}, 404)

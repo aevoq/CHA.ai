@@ -771,6 +771,7 @@ async function finish(s){
   $('trace').href = `/trace?job=${encodeURIComponent(s.id)}`; $('trace').classList.toggle('hidden', !s.has_trace);
   renderVersions();
   $('dl').href = `/api/jobs/${s.id}/video`; $('dl').classList.toggle('hidden', !s.has_video);
+  showExtraVideos(s);
   loadLibrary();
 }
 
@@ -787,6 +788,18 @@ function renderVersions(){
     c.onclick = async () => { const s = await (await fetch('/api/jobs/' + v.id)).json(); job = s; finishView(s); };
     box.append(c);
   }
+}
+function showExtraVideos(s){  // runs with several videos (-k 2+, people / no people): a button per video
+  document.querySelectorAll('.xvid').forEach(e => e.remove());
+  for (let n = 2; n <= (s.videos || 1); n++) {
+    const b = el('a', 'btn ghost xvid', 'Video ' + n); b.href = `/api/jobs/${s.id}/video?n=${n}`;
+    b.onclick = e => { e.preventDefault(); showVideo(`/api/jobs/${s.id}/video?n=${n}`); };
+    const d = el('a', 'btn ghost xvid', '↓ ' + n); d.href = `/api/jobs/${s.id}/video?n=${n}`; d.download = `video_${n}.mp4`;
+    $('dl').after(b, d);
+  }
+  if ((s.videos || 1) > 1) { $('dl').textContent = '↓ 1'; const one = el('a', 'btn ghost xvid', 'Video 1');
+    one.href = '#'; one.onclick = e => { e.preventDefault(); showVideo(`/api/jobs/${s.id}/video`); }; $('dl').before(one); }
+  else $('dl').textContent = 'Download MP4';
 }
 function finishView(s){ renderVersions(); if (s.has_video) showVideo(`/api/jobs/${s.id}/video`); $('dl').href = `/api/jobs/${s.id}/video`;
   $('vo').classList.toggle('hidden', !s.voiceover); $('vo').textContent = s.voiceover ? '“' + s.voiceover + '”' : ''; }
