@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -136,6 +137,9 @@ class AdPromptJudge:
         if str(REPO_ROOT) not in sys.path:
             sys.path.insert(0, str(REPO_ROOT))
         from judge import run_judge  # noqa: PLC0415 - repo-root package, imported lazily
+
+        # gemini-2.5-pro now 404s for new API users ("no longer available"); use the current Pro unless .env says otherwise
+        os.environ.setdefault("GEMINI_MODEL", "gemini-3.1-pro-preview")
 
         root = tracer.out_path.parent / "prompt_judge"
         batches = [candidates[i : i + self.batch_size] for i in range(0, len(candidates), self.batch_size)]

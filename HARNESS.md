@@ -1,8 +1,17 @@
 # Harness
 
 ```
-brief.md ──► insights (scraper) ──► generate 50 prompts ──► prompt judge ──► top 10 ──► render on M video models ──► video judge ──► final.mp4 + traces.json
+brief.md ─► product photo + brief read ─► 20 storyboards (3 shots × ~5 s) ─► prompt judge + critic ─► top 3
+          ─► render shots in sequence (each conditioned on the previous shot's last frame) ─► stitch ~15 s
+          ─► video judge ─► voice-over + end card ─► final.mp4 + traces.json
 ```
+
+**Storyboards** (`--shots 3`, the default; `--shots 1` gives single-shot ads):
+- Shot 1 is the hook and uses the product photo as a reference.
+- A **cut** shot uses the product photo *and* the previous shot's last frame as references: new angle, same character, setting and look.
+- A **continue** shot starts from the previous shot's last frame (image-to-video; on Kling, reference-to-video with a start frame, so it keeps the product photo too).
+- Each shot gets one retry. ffmpeg stitches the shots with 40 ms audio fades at each cut.
+- Shots contain no music, because separately generated music would jump at every cut. The voice-over is added in finishing.
 
 ## Run
 
@@ -35,7 +44,7 @@ Estimates for 10 clips of about 6.6 s on average:
 | seedance-2.5 | $15 (480p) | $31 (720p) |
 | veo-3.1 | $25 | $25 |
 
-- **Default** (`-m minimax-h3,kling-v4 -q draft -k 10`): about $14 per brief, plus about $1 of LLM.
+- **Default** (`-m minimax-h3 -q draft -k 3 --shots 3`): 3 ads × 15 s × $0.06/s ≈ **$2.70 per brief**, plus about $1-2 of LLM. On Kling 720p it's about $7.
 - **`--budget 15`**: the run is aborted before rendering if the estimate is higher. Raise the flag deliberately.
 - **`outputs/spend.jsonl`**: logs every run. The total so far is printed each time.
 - **`--skip-video`**: LLM only, about $1. Use it while iterating on prompts and rubrics.

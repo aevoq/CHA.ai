@@ -26,8 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass
 class RunConfig:
-    n_prompts: int = 50
-    top_k: int = 10
+    n_prompts: int = 20
+    top_k: int = 3
+    shots: int = 3  # shots per storyboard (~5 s each)
     max_per_lens: int = 3
     models: list[VideoModel] = field(default_factory=list)
     skip_video: bool = False
@@ -131,6 +132,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         "seed": seed,
         "n_prompts": cfg.n_prompts,
         "top_k": cfg.top_k,
+        "shots_per_ad": cfg.shots,
         "max_per_lens": cfg.max_per_lens,
         "video_models": [m.endpoint for m in cfg.models],
         "quality": cfg.quality,
@@ -189,6 +191,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         candidates = await generate_prompts(
             brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed), model=cfg.llm_model,
             product_description=ref.description if ref else "", avoid_concepts=history, brief_read_block=br_block,
+            shots=cfg.shots,
         )
         _dump(run_dir / "prompts.json", candidates)
         print(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")

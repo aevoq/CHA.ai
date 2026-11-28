@@ -23,8 +23,11 @@ class PromptCandidate(BaseModel):
     lens: str  # the creative angle this prompt was generated under
     concept: str  # one-line idea, human readable
     prompt: str  # the actual text-to-video prompt (assembled from `scene`)
-    scene: dict[str, str] = {}  # S.C.E.N.E. fields: subject, context, event, nuance, exclusions, audio, final_frame
-    duration_s: int = Field(ge=3, le=15)
+    scene: dict[str, str] = {}  # single-shot spec fields (legacy single-shot candidates)
+    # multi-shot storyboard: [{"n", "purpose", "transition": "first"|"cut"|"continue", "duration_s", "scene", "prompt"}]
+    # `prompt` above is then the whole storyboard as a timed shot list (what the judge reads)
+    shots: list[dict] = []
+    duration_s: int = Field(ge=3, le=30)
     aspect_ratio: str = "16:9"
     rationale: str = ""  # why this should engage the viewer
 
@@ -47,6 +50,7 @@ class VideoResult(BaseModel):
     local_path: str | None = None
     error: str | None = None
     duration_ms: int = 0
+    shots: list[dict] = []  # per-shot renders for storyboards: endpoint, arguments, local_path, video_url
 
 
 class VideoScore(BaseModel):

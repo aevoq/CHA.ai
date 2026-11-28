@@ -229,7 +229,7 @@ async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, dur
     frame_url = await fal_client.upload_file_async(last_frame)
     prompt = PLAN_PROMPT.format(
         brief=brief.text, concept=cand.concept, prompt=cand.prompt, duration=duration,
-        audio=cand.scene.get("audio", "unknown"), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
+        audio=" | ".join(sh["scene"].get("audio", "") for sh in cand.shots) or cand.scene.get("audio", "unknown"), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
         voices=", ".join(f"{k} ({v})" for k, v in VOICES.items()), positions=", ".join(POSITIONS),
     )
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": [frame_url], "reasoning": True, "max_tokens": 4000}

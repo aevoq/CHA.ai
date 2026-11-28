@@ -7,6 +7,7 @@ Cached per brief in outputs/<slug>/brief_read.json.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -14,6 +15,9 @@ from pydantic import BaseModel
 from . import llm
 from .trace import Tracer
 from .types import Brief
+
+
+TIMEOUT_S = 120  # optional step: skip it rather than stall the run
 
 
 class BriefRead(BaseModel):
@@ -61,7 +65,8 @@ async def read_brief(brief: Brief, cache: Path, tracer: Tracer, *, product_descr
     user = PROMPT.format(brief=brief.text, product=product)
     with tracer.step("brief-read", model=model or llm.DEFAULT_MODEL, prompt=user) as st:
         try:
-            raw = await llm.complete_json(user, model=model, step=st, label="brief-read", max_tokens=6000)
+            raw = await asyncio.wait_for(
+                llm.complete_json(user, model=model, step=st, label="brief-read", max_tokens=6000), timeout=TIMEOUT_S)
             br = BriefRead.model_validate(raw)
         except Exception as e:  # never block the run on this
             st.output(skipped=f"{type(e).__name__}: {e}")

@@ -9,6 +9,7 @@ Add a model by adding an entry here. Registry order = cheapest first.
 from __future__ import annotations
 
 import asyncio
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,17 @@ class VideoModel:
     ref_endpoint: str | None = None
     ref_field: str = "image_urls"
     ref_name: str = ""  # how this endpoint's prompt syntax names the first reference image
+    # chaining storyboard shots: start the next shot from the previous shot's last frame
+    i2v_endpoint: str | None = None
+    i2v_field: str = "image_url"
+    i2v_drop: tuple[str, ...] = ()  # args the i2v endpoint doesn't take (the start image sets the canvas)
+    ref_start_field: str | None = None  # ref endpoint that ALSO takes a start frame (keeps the product ref too)
+
+    def ref_label(self, i: int) -> str:
+        """How the prompt refers to reference image i (1-based) on this endpoint."""
+        if not self.ref_name:
+            return ["The first reference image", "The second reference image"][i - 1]
+        return self.ref_name.replace("1", str(i))
 
     def endpoint_for(self, ref_url: str | None) -> str:
         return self.ref_endpoint if ref_url and self.ref_endpoint else self.endpoint
@@ -50,8 +62,41 @@ class VideoModel:
         return a
 
     def cost(self, c: PromptCandidate, quality: str) -> float:
-        a = self.args(c, quality)
-        return int(str(a["duration"]).rstrip("s")) * self.usd_per_s[self.tiers[quality]]
+        """$ estimate; storyboards are the sum of their shots (i2v/ref2v priced like t2v)."""
+        parts = [shot_candidate(c, sh) for sh in c.shots] if c.shots else [c]
+        return sum(int(str(self.build(x, self.tiers[quality])["duration"]).rstrip("s")) * self.usd_per_s[self.tiers[quality]]
+                   for x in parts)
+
+    def shot_call(self, sc: PromptCandidate, quality: str, transition: str, product_url: str | None,
+                  prev_frame_url: str | None) -> tuple[str, dict, str]:
+        """(endpoint, arguments, mode) for one storyboard shot."""
+        a = self.build(sc, self.tiers[quality])
+        keep = "keep its shape, colours, materials and details faithful to the reference"
+        if transition == "continue" and prev_frame_url:
+            if self.ref_start_field and self.ref_endpoint and product_url:
+                a["prompt"] = (f"{self.ref_label(1)} shows the exact product - {keep}. Start exactly from the given "
+                               f"first frame and continue the action seamlessly. " + a["prompt"])
+                a[self.ref_field], a[self.ref_start_field] = [product_url], prev_frame_url
+                return self.ref_endpoint, a, "ref+start"
+            if self.i2v_endpoint:
+                a["prompt"] = "Continue seamlessly from the start frame; keep the product exactly as shown. " + a["prompt"]
+                for k in self.i2v_drop:
+                    a.pop(k, None)
+                a[self.i2v_field] = prev_frame_url
+                return self.i2v_endpoint, a, "i2v"
+        if self.ref_endpoint and (product_url or prev_frame_url):
+            refs, lines = [], []
+            if product_url:
+                refs.append(product_url)
+                lines.append(f"{self.ref_label(len(refs))} shows the exact product - {keep}.")
+            if prev_frame_url and transition != "first":
+                refs.append(prev_frame_url)
+                lines.append(f"{self.ref_label(len(refs))} is the previous shot: keep the same character, setting, "
+                             f"light and colour palette, seen from the new angle described.")
+            a["prompt"] = " ".join(lines) + " " + a["prompt"]
+            a[self.ref_field] = refs
+            return self.ref_endpoint, a, "ref"
+        return self.endpoint, a, "t2v"
 
 
 REGISTRY: dict[str, VideoModel] = {
@@ -69,6 +114,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"480P": 0.05, "768P": 0.06, "2K": 0.13},
             {"draft": "768P", "hd": "2K"},
             "minimax/h3/reference-to-video", "reference_image_urls", "Image 1",
+            "minimax/h3/image-to-video", "image_url", ("aspect_ratio",),
         ),
         VideoModel(
             "wan-3.0",
@@ -83,6 +129,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"480p": 0.05, "720p": 0.10, "1080p": 0.20},
             {"draft": "720p", "hd": "1080p"},
             "alibaba/wan-3.0/reference-to-video", "reference_image_urls", "Image 1",
+            "alibaba/wan-3.0/image-to-video", "start_image_url", ("aspect_ratio",),
         ),
         VideoModel(
             "kling-v4",
@@ -96,6 +143,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"720p": 0.157, "1080p": 0.235},
             {"draft": "720p", "hd": "1080p"},
             "kling/v4/reference-to-video", "image_urls", "@Image1",
+            "kling/v4/image-to-video", "start_image_url", ("aspect_ratio",), "start_image_url",
         ),
         VideoModel(
             "veo-3.1",
@@ -110,6 +158,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"720p": 0.40, "1080p": 0.40},  # with audio
             {"draft": "720p", "hd": "1080p"},
             "fal-ai/veo3.1/reference-to-video", "image_urls", "",
+            "fal-ai/veo3.1/image-to-video", "image_url", ("aspect_ratio",),
         ),
         VideoModel(
             "seedance-2.5",
@@ -124,6 +173,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"480p": 0.2205, "720p": 0.473, "1080p": 1.164},
             {"draft": "480p", "hd": "720p"},
             "bytedance/seedance-2.5/us/reference-to-video", "image_urls", "@Image1",
+            "bytedance/seedance-2.5/us/image-to-video", "image_url", ("aspect_ratio",),
         ),
     ]
 }
@@ -150,6 +200,105 @@ async def _download(url: str, dest: Path) -> None:
                     f.write(chunk)
 
 
+def shot_candidate(c: PromptCandidate, sh: dict) -> PromptCandidate:
+    return PromptCandidate(id=f"{c.id}s{sh['n']}", lens=c.lens, concept=c.concept, prompt=sh["prompt"],
+                           scene=sh["scene"], duration_s=sh["duration_s"], aspect_ratio=c.aspect_ratio)
+
+
+def last_frame(video: Path, dest: Path) -> Path:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.1", "-i", str(video), "-frames:v", "1", str(dest)],
+                   check=True, capture_output=True)
+    return dest
+
+
+def stitch(parts: list[Path], transitions: list[str], dest: Path) -> float:
+    """Concatenate shots at the first shot's size/24 fps. 'continue' shots drop their first frames (they repeat
+    the previous last frame); every shot gets 40 ms audio fades so cuts don't click. Returns total seconds."""
+    from .finish import probe
+
+    info = [probe(p) for p in parts]
+    w, h = info[0][1], info[0][2]
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for p in parts:
+        cmd += ["-i", str(p)]
+    n_in = len(parts)
+    filters, labels, total = [], [], 0.0
+    for i, (dur, _, _, has_audio) in enumerate(info):
+        start = 0.08 if transitions[i] == "continue" else 0.0
+        d = max(0.5, dur - start)
+        total += d
+        filters.append(f"[{i}:v]trim=start={start:.3f}:duration={d:.3f},setpts=PTS-STARTPTS,"
+                       f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,"
+                       f"setsar=1,fps=24,format=yuv420p[v{i}]")
+        if has_audio:
+            src = f"[{i}:a]"
+        else:
+            cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+            src = f"[{n_in}:a]"
+            n_in += 1
+        filters.append(f"{src}aresample=44100,aformat=channel_layouts=stereo,atrim=start={start:.3f}:duration={d:.3f},"
+                       f"asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={max(0.0, d - 0.04):.3f}:d=0.04[a{i}]")
+        labels.append(f"[v{i}][a{i}]")
+    filters.append("".join(labels) + f"concat=n={len(parts)}:v=1:a=1[v][a]")
+    cmd += ["-filter_complex", ";".join(filters), "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "18",
+            "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+            str(dest)]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    return total
+
+
+async def _render_storyboard(c: PromptCandidate, m: VideoModel, out_dir: Path, tracer: Tracer, quality: str,
+                             ref_url: str | None, sem: asyncio.Semaphore) -> VideoResult:
+    """Shots in order; each shot after the first is conditioned on the previous shot's last frame."""
+    vid = f"{c.id}__{m.key}"
+    t0 = time.monotonic()
+    shot_info, parts, prev_frame_url = [], [], None
+    for sh in c.shots:
+        sc = shot_candidate(c, sh)
+        endpoint, args, mode = m.shot_call(sc, quality, sh["transition"], ref_url, prev_frame_url)
+        dest = out_dir / f"{vid}_shot{sh['n']}.mp4"
+        err = None
+        for attempt in (1, 2):  # one retry per shot; failed fal requests aren't billed
+            async with sem:
+                with tracer.step(f"render-{vid}-shot{sh['n']}", model=endpoint,
+                                 inputs={"prompt_id": c.id, "model_key": m.key, "shot": sh["n"], "purpose": sh["purpose"],
+                                         "transition": sh["transition"], "mode": mode, "attempt": attempt,
+                                         "est_usd": round(m.cost(sc, quality), 3)},
+                                 prompt=args["prompt"]) as st:
+                    try:
+                        res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                        url = (res.get("video") or {}).get("url")
+                        if not url:
+                            raise RuntimeError(f"no video url in response keys={list(res)}")
+                        await _download(url, dest)
+                        st.tool_call(endpoint, args, {k: v for k, v in res.items() if k != "video"} | {"video_url": url})
+                        st.output(ok=True, local_path=str(dest))
+                        err = None
+                    except Exception as e:
+                        err = f"{type(e).__name__}: {e}"
+                        st.tool_call(endpoint, args, {"error": err})
+                        st.output(ok=False, error=err)
+            if err is None:
+                break
+        if err is not None:
+            return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="storyboard", arguments={},
+                               ok=False, error=f"shot {sh['n']}: {err}", shots=shot_info,
+                               duration_ms=int((time.monotonic() - t0) * 1000))
+        parts.append(dest)
+        shot_info.append({"n": sh["n"], "transition": sh["transition"], "mode": mode, "endpoint": endpoint,
+                          "arguments": args, "video_url": url, "local_path": str(dest)})
+        if sh is not c.shots[-1]:
+            frame = last_frame(dest, out_dir / f"{vid}_shot{sh['n']}_last.png")
+            prev_frame_url = await fal_client.upload_file_async(frame)
+    final = out_dir / f"{vid}.mp4"
+    with tracer.step(f"stitch-{vid}", inputs={"shots": [str(p) for p in parts]}) as st:
+        total = stitch(parts, [sh["transition"] for sh in c.shots], final)
+        st.output(local_path=str(final), duration_s=round(total, 3))
+    return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="storyboard",
+                       arguments={"shots": [x["endpoint"] for x in shot_info]}, ok=True, local_path=str(final),
+                       shots=shot_info, duration_ms=int((time.monotonic() - t0) * 1000))
+
+
 async def render_all(
     candidates: list[PromptCandidate],
     models: list[VideoModel],
@@ -166,6 +315,15 @@ async def render_all(
 
     async def one(c: PromptCandidate, m: VideoModel) -> VideoResult:
         nonlocal done
+        if len(c.shots) > 1:
+            try:
+                vr = await _render_storyboard(c, m, out_dir, tracer, quality, ref_url, sem)
+            except Exception as e:  # stitching/upload problems must not kill the run
+                vr = VideoResult(id=f"{c.id}__{m.key}", prompt_id=c.id, model_key=m.key, endpoint="storyboard",
+                                 arguments={}, ok=False, error=f"{type(e).__name__}: {e}")
+            done += 1
+            print(f"  [{done}/{total}] {vr.id}: {'ok' if vr.ok else 'FAILED ' + (vr.error or '')[:160]}")
+            return vr
         vid = f"{c.id}__{m.key}"
         args = m.args(c, quality, ref_url)
         endpoint = m.endpoint_for(ref_url)

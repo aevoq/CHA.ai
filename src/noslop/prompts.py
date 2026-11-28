@@ -54,8 +54,9 @@ What the research on these models says (follow it):
   breathtaking, gorgeous, amazing, 8k, 4k, hyper-realistic, award-winning. Describe technique instead of naming directors.
 - Say what you want, not what you don't. Use a negative only for one specific risk.
 - Physical action needs a VISIBLE CONSEQUENCE (dust lifts, liquid ripples, the speaker grille buzzes) or it won't render.
-- Shorter prompts are followed more reliably. A simple shot needs ~40-70 words in total; never pad.
-- Shorter clips follow instructions better: default 5 s. Use 6-8 s only for a shot with 2-3 timed beats.
+- Shorter prompts are followed more reliably. WORD BUDGET: each field at most ~10 words (context: a list of 3-5
+  nouns; audio: one label line); a whole shot ~50-80 words, ~100 with beats. Cut adjectives before nouns. Never pad.
+- Shorter clips follow instructions better: each shot is ~5 s (4-6 s; up to 8 s only for a shot with timed beats).
 - Multi-step action written as prose collapses into one mushy motion. If a shot truly needs 2-3 beats, give them as
   timecoded beats; otherwise give one action.
 - State the sound explicitly with labels - "SFX: ...", "Ambient: ...", dialogue in quotes - and write "No music." when you
@@ -68,6 +69,17 @@ What advertising adds (Google ABCD):
 - CONNECT: humour or genuine feeling; polish won't rescue a flat idea.
 - DIRECT: titles and the call to action are added later in code - leave clean negative space in the final frame.
 - Sameness is the slop: your competitor is the median AI ad. Never use the banned obvious ideas.
+
+Storyboards (when asked for several shots):
+- Each shot is rendered separately and the shots are stitched, so EVERY shot must stand on its own as a full spec:
+  restate the subject's stable details in each shot. One action per shot.
+- Give each shot a purpose: hook (shot 1, always), proof (the product doing its job), brand, payoff (last shot).
+- transition for shots 2+: "continue" = this shot starts exactly where the previous one ended (same framing, the
+  action carries on) or "cut" = a new angle or framing of the same world (same character, setting, light and palette).
+- One light recipe and one palette shared by every shot, so the cut-together ad looks like one film.
+- NO MUSIC in any shot: each shot's sound is generated separately, so music would jump at every cut. Use SFX and
+  ambience only, and end every audio line with "No music." Voice-over is added after editing.
+- Only the LAST shot has a final_frame (with clean negative space for the end card).
 
 Hard rules:
 - The product must DO ITS REAL JOB on screen: its actual function from the brief causes the event. Never a magic remote
@@ -83,35 +95,79 @@ BATCH_TEMPLATE = """# Brief
 {brief}
 
 {brief_read_block}{product_block}{insights_block}{history_block}# Your task
-Write {n} distinct single-shot video ads for this brief, all under this creative lens:
+Write {n} distinct video ads for this brief, each a storyboard of {shots_spec}, all under this creative lens:
   LENS: {lens}
 Wildcard constraint for this batch (interpret loosely): {wildcard}
 
-Within the batch, vary subject, setting, camera move, pacing and emotional tone - no two should feel alike.
+Within the batch, vary subject, setting, camera language, pacing and emotional tone - no two should feel alike.
 
 Return ONLY a JSON array of {n} objects. Every text field is plain English, one short sentence or phrase:
   "concept": one-line idea,
-  "framing": framing + angle + lens + depth of field (e.g. "Tight close-up, low angle, 85mm, shallow depth of field"),
-  "camera_move": exactly ONE of: locked-off static, slow push-in, slow pull back, slow pan, dolly, tracking, crane,
-                 overhead, smooth handheld, selfie-style handheld,
-  "subject": the subject with only the details that must stay stable{subject_hint},
-  "action": the ONE action (omit or leave "" when you use beats),
-  "beats": [] or 2-3 objects {{"t": "00:00-00:02", "beat": "..."}} covering the whole clip - only if the shot truly needs them,
-  "consequence": what visibly changes because of the action,
-  "context": 3-5 visible elements of the setting, comma-separated,
-  "light": light source and quality (e.g. "hard sodium streetlight from the left"),
-  "palette": 3-5 named colours,
-  "audio": labelled sound brief, e.g. "SFX: ... Ambient: ... No music.",
-  "final_frame": the last image, with clean negative space for a title (say where),
-  "guard": "" or ONE specific risk phrased positively (e.g. "hands stay out of frame"),
-  "product_visible_s": seconds until the product is first clearly visible (aim for 0-2),
-  "duration_s": integer 4-8 (5 unless beats need more),
   "aspect_ratio": "16:9" (YouTube/landscape) or "9:16" (Reels/TikTok) - pick what suits the concept,
-  "rationale": one sentence on why a viewer would keep watching
+  "light": the ONE light recipe for every shot: source and quality (e.g. "hard sodium streetlight from the left"),
+  "palette": the ONE palette for every shot: 3-5 named colours,
+  "rationale": one sentence on why a viewer would keep watching,
+  "shots": [ one object per shot, in order, with:
+    "purpose": "hook" | "proof" | "brand" | "payoff",
+    "transition": "first" for shot 1, then "continue" or "cut",
+    "duration_s": integer 4-6 (5 unless the shot has beats; up to 8 with beats),
+    "framing": framing + angle + lens + depth of field,
+    "camera_move": exactly ONE of: locked-off static, slow push-in, slow pull back, slow pan, dolly, tracking, crane,
+                   overhead, smooth handheld, selfie-style handheld,
+    "subject": the subject with only the details that must stay stable{subject_hint},
+    "action": the ONE action (omit or "" when you use beats),
+    "beats": [] or 2-3 objects {{"t": "00:00-00:02", "beat": "..."}} (times relative to this shot),
+    "consequence": what visibly changes because of the action,
+    "context": 3-5 visible elements of the setting, comma-separated,
+    "audio": labelled sound for this shot, e.g. "SFX: ... Ambient: ... No music.",
+    "guard": "" or ONE specific risk phrased positively,
+    "product_visible_s": (shot 1 only) seconds until the product is first clearly visible (aim for 0-2),
+    "final_frame": (last shot only) the last image, with clean negative space for a title (say where)
+  ]
 """
 
 SCENE_FIELDS = ("framing", "camera_move", "subject", "action", "consequence", "context", "light", "palette",
                 "audio", "final_frame", "guard", "product_visible_s")
+PURPOSES = ("hook", "proof", "brand", "payoff")
+
+
+def storyboard_text(concept: str, shots: list[dict]) -> str:
+    """The whole ad as a timed shot list - what the prompt judge reads."""
+    lines = [f"Concept: {concept}"] if concept else []
+    for sh in shots:
+        tag = "" if sh["transition"] == "first" else f" · {sh['transition']}"
+        lines.append(f"[Shot {sh['n']} · {sh['t0']}-{sh['t1']}s · {sh['purpose']}{tag}] {sh['prompt']}")
+    return "\n".join(lines)
+
+
+def parse_storyboard(item: dict, n_shots: int) -> tuple[list[dict], int] | None:
+    """JSON storyboard -> shot dicts with rendered prompts. None if unusable."""
+    raw_shots = [x for x in (item.get("shots") or []) if isinstance(x, dict)]
+    lo, hi = (1, 1) if n_shots == 1 else (max(2, n_shots - 1), n_shots + 1)
+    if not lo <= len(raw_shots) <= hi:
+        return None
+    shots, t = [], 0
+    for k, sh in enumerate(raw_shots):
+        merged = {**{f: item.get(f) for f in ("light", "palette")}, **sh}
+        scene = {f: str(merged[f]).strip() for f in SCENE_FIELDS if merged.get(f) not in (None, "")}
+        if k != len(raw_shots) - 1:
+            scene.pop("final_frame", None)
+        if k != 0:
+            scene.pop("product_visible_s", None)
+        beats = [b for b in (sh.get("beats") or []) if isinstance(b, dict) and b.get("beat")][:3]
+        for b in beats:
+            b["t"] = str(b.get("t") or "").strip() or "00:00-00:02"
+        if beats:
+            scene["beats"] = json.dumps(beats)
+        if "subject" not in scene or not (scene.get("action") or beats):
+            return None
+        dur = max(4, min(8, int(sh.get("duration_s") or 5)))
+        trans = "first" if k == 0 else (sh.get("transition") if sh.get("transition") in ("cut", "continue") else "cut")
+        purpose = sh.get("purpose") if sh.get("purpose") in PURPOSES else ("hook" if k == 0 else "proof")
+        shots.append({"n": k + 1, "purpose": purpose, "transition": trans, "duration_s": dur, "t0": t, "t1": t + dur,
+                      "scene": scene, "prompt": assemble_prompt(scene, beats)})
+        t += dur
+    return shots, t
 
 
 def _sentence(text: str) -> str:
@@ -201,6 +257,7 @@ async def generate_prompts(
     product_description: str = "",
     avoid_concepts: list[str] | None = None,
     brief_read_block: str = "",
+    shots: int = 3,  # shots per storyboard (1 = single-shot ads)
     rng: random.Random | None = None,
     model: str | None = None,
 ) -> list[PromptCandidate]:
@@ -238,12 +295,14 @@ async def generate_prompts(
         user = BATCH_TEMPLATE.format(
             brief=brief.text, brief_read_block=brief_read_block, product_block=product_block,
             insights_block=insights_block, history_block=history_block, n=size, lens=lens, wildcard=wildcard,
+            shots_spec="exactly 1 shot (one continuous ~5 s shot)" if shots == 1 else
+                       f"{shots} shots of ~5 s each (~{shots * 5} s total, stitched together)",
             subject_hint=" (keep it to ~10 words: a reference photo locks the product's look)" if product_description else "",
         )
         with tracer.step(
             f"generate-prompts-batch-{i + 1}",
             model=model or llm.DEFAULT_MODEL,
-            inputs={"lens": lens, "wildcard": wildcard, "n": size, "has_insights": bool(insights)},
+            inputs={"lens": lens, "wildcard": wildcard, "n": size, "shots": shots, "has_insights": bool(insights)},
             prompt=user,
         ) as st:
             raw = await llm.complete_json(user, system=SYSTEM, model=model, step=st, label="generate-prompts")
@@ -252,22 +311,20 @@ async def generate_prompts(
             out: list[PromptCandidate] = []
             for item in raw[:size]:
                 try:
-                    scene = {k: str(item[k]).strip() for k in SCENE_FIELDS if item.get(k) not in (None, "")}
-                    beats = [b for b in (item.get("beats") or []) if isinstance(b, dict) and b.get("beat")][:3]
-                    for b in beats:
-                        b["t"] = str(b.get("t") or "").strip() or "00:00-00:02"
-                    if beats:
-                        scene["beats"] = json.dumps(beats)
-                    if "subject" not in scene or not (scene.get("action") or beats):
+                    parsed = parse_storyboard(item, shots)
+                    if parsed is None:
                         continue
+                    sb, total = parsed
+                    concept = str(item.get("concept", ""))
                     out.append(
                         PromptCandidate(
                             id="",  # assigned after gather
                             lens=lens,
-                            concept=str(item.get("concept", "")),
-                            prompt=assemble_prompt(scene, beats),
-                            scene=scene,
-                            duration_s=max(4, min(8, int(item.get("duration_s", 5)))),
+                            concept=concept,
+                            prompt=storyboard_text(concept, sb) if len(sb) > 1 else sb[0]["prompt"],
+                            scene=sb[0]["scene"],
+                            shots=sb,
+                            duration_s=total,
                             aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
                             rationale=str(item.get("rationale", "")),
                         )

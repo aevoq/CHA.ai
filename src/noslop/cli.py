@@ -19,10 +19,11 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(prog="noslop", description="brief -> prompts -> judge -> videos -> final.mp4 + traces.json")
     ap.add_argument("briefs", nargs="+", type=Path, help="one or more brief .md files")
-    ap.add_argument("-n", "--n-prompts", type=int, default=50)
-    ap.add_argument("-k", "--top-k", type=int, default=10)
+    ap.add_argument("-n", "--n-prompts", type=int, default=20, help="storyboards to write (default 20)")
+    ap.add_argument("-k", "--top-k", type=int, default=3, help="storyboards to render (default 3)")
+    ap.add_argument("--shots", type=int, default=3, help="shots per ad, ~5 s each (default 3 = ~15 s; 1 = single shot)")
     ap.add_argument("--max-per-lens", type=int, default=3, help="diversity cap on the shortlist")
-    ap.add_argument("-m", "--models", default="minimax-h3,kling-v4",
+    ap.add_argument("-m", "--models", default="minimax-h3",
                     help=f"comma-separated, preferred first. options: {','.join(video.REGISTRY)}")
     ap.add_argument("-q", "--quality", choices=["draft", "hd"], default="draft",
                     help="resolution tier per model (draft = cheapest usable)")
@@ -54,6 +55,7 @@ def main() -> None:
     cfg = RunConfig(
         n_prompts=a.n_prompts,
         top_k=a.top_k,
+        shots=a.shots,
         max_per_lens=a.max_per_lens,
         models=video.resolve_models([m.strip() for m in a.models.split(",") if m.strip()]),
         skip_video=a.skip_video,
