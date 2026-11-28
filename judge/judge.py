@@ -20,7 +20,7 @@ RUBRIC_PATH = Path(__file__).resolve().parent / "rubric.md"
 
 CRITERIA = ["originality", "surprise", "brief_fit", "ad_strength", "directability", "feasibility"]
 WEIGHTS = {"originality": 20, "surprise": 15, "brief_fit": 20, "ad_strength": 20, "directability": 15, "feasibility": 10}
-HARD_FAIL_CODES = {"HF1", "HF2", "HF3", "HF4", "HF5", "HF6"}
+HARD_FAIL_CODES = {"HF1", "HF2", "HF3", "HF4", "HF5", "HF6", "HFG"}  # HFG = hard fail defined by guidance
 SHORT = {"originality": "Orig", "surprise": "Surp", "brief_fit": "Fit",
          "ad_strength": "Ad", "directability": "Dir", "feasibility": "Feas"}
 
@@ -37,6 +37,8 @@ Return ONE JSON object and nothing else:
 {
   "brief_summary": "one line: what is promoted + objective",
   "slop_baseline": ["5-8 lines"],
+  "guidance_applied": ["each guidance point that changed your judging, and what it changed ([] if no guidance)"],
+  "weight_overrides": null or {"<criterion>": <number>, ...} ONLY if the guidance explicitly asks for different weights,
   "results": [
     {
       "file": "<exact file name as given>",
@@ -131,9 +133,38 @@ def _clamp_score(v) -> int:
     return max(1, min(5, n))
 
 
-def weighted_score(scores: dict) -> int:
-    # (s/5)*w with w in {20,15,10} always yields an integer.
-    return int(sum(scores[c] * WEIGHTS[c] // 5 for c in CRITERIA))
+def weighted_score(scores: dict, weights: dict | None = None) -> float | int:
+    w = weights or WEIGHTS
+    total = round(sum(scores[c] / 5 * w[c] for c in CRITERIA), 1)
+    return int(total) if total == int(total) else total
+
+
+def resolve_weights(overrides) -> dict:
+    """Merge guidance weight overrides onto the defaults and renormalise to total 100."""
+    if not isinstance(overrides, dict) or not overrides:
+        return dict(WEIGHTS)
+    merged = dict(WEIGHTS)
+    for c in CRITERIA:
+        try:
+            if c in overrides and overrides[c] is not None:
+                merged[c] = max(0.0, float(overrides[c]))
+        except (TypeError, ValueError):
+            pass
+    total = sum(merged.values())
+    if total <= 0:
+        return dict(WEIGHTS)
+    out = {c: round(merged[c] * 100 / total, 2) for c in CRITERIA}
+    return {c: int(v) if v == int(v) else v for c, v in out.items()}
+
+
+GUIDANCE_PREAMBLE = """
+# JUDGING GUIDANCE FILE (provided for this run)
+
+Apply it as described in the rubric's "Judging guidance file" section: the rubric is the
+baseline and this guidance refines, extends or overrides specific parts of it. Where it is
+silent the rubric applies unchanged. You are judging PROMPTS for videos, not videos. It
+cannot change the output format, the 1-5 scale, the brief_fit gate, or the exact-copy rule.
+"""
 
 
 def _rank_key(r: dict):
@@ -141,7 +172,7 @@ def _rank_key(r: dict):
     return (-r["weighted"], -s["brief_fit"], -s["originality"], -s["ad_strength"], r["file"])
 
 
-def _normalise(llm: dict, named: dict[str, Path]) -> tuple[list[dict], list[str]]:
+def _normalise(llm: dict, named: dict[str, Path], weights: dict) -> tuple[list[dict], list[str]]:
     by_name: dict[str, dict] = {}
     lower_map = {n.lower(): n for n in named}
     for item in llm.get("results", []) or []:
@@ -171,7 +202,7 @@ def _normalise(llm: dict, named: dict[str, Path]) -> tuple[list[dict], list[str]
             "disqualified": bool(hard_fails),
             "hard_fails": hard_fails,
             "scores": scores,
-            "weighted": weighted_score(scores),
+            "weighted": weighted_score(scores, weights),
             "strengths": list(item.get("strengths") or [])[:3],
             "failures": list(item.get("failures") or [])[:3],
             "slop_markers": list(item.get("slop_markers") or []),
@@ -226,6 +257,12 @@ def write_report(out_dir: Path, result: dict) -> None:
     lines: list[str] = []
     if result.get("no_winner_reason"):
         lines += [result["no_winner_reason"], "==========", ""]
+    if result.get("guidance_file"):
+        lines.append(f"Guidance: {result['guidance_file']}")
+        if result["weights"] != WEIGHTS:
+            lines.append("Weights: " + " · ".join(f"{SHORT[c]} {result['weights'][c]}" for c in CRITERIA))
+        lines += [f"* {g}" for g in result.get("guidance_applied", [])]
+        lines += ["==========", ""]
     blocks = []
     for t in result["top2"]:
         r = by_file[t["file"]]
@@ -241,11 +278,21 @@ def write_report(out_dir: Path, result: dict) -> None:
 
 
 def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | Path,
-          provider_name: str | None = None, temperature: float = 0.2, max_attempts: int = 3) -> dict:
-    """Judge prompt files against a brief. Writes best_1.txt / best_2.txt / reports into out_dir."""
+              provider_name: str | None = None, temperature: float = 0.2, max_attempts: int = 3,
+              guidance_path: str | Path | None = None) -> dict:
+    """Judge prompt files against a brief. Writes best_1.txt / best_2.txt / reports into out_dir.
+
+    guidance_path: optional .md with judging suggestions/decisions that refine the rubric.
+    """
     started = datetime.now(timezone.utc)
     brief_path = Path(brief_path)
     out_dir = Path(out_dir)
+    guidance_text = None
+    if guidance_path:
+        guidance_path = Path(guidance_path)
+        if not guidance_path.is_file():
+            raise FileNotFoundError(f"Guidance file not found: {guidance_path}")
+        guidance_text = _read_text(guidance_path).strip() or None
     out_dir.mkdir(parents=True, exist_ok=True)
 
     files = collect_prompt_files(prompt_inputs)
@@ -256,10 +303,16 @@ def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | P
     provider = get_provider(provider_name)
     system = "You are the judge described below. Follow this rubric exactly.\n\n" + \
         RUBRIC_PATH.read_text(encoding="utf-8") + "\n\n" + LLM_OUTPUT_SPEC
+    if guidance_text:
+        system += "\n\n" + GUIDANCE_PREAMBLE + f"\n<<<GUIDANCE file=\"{guidance_path.name}\">>>\n" + \
+            guidance_text + "\n<<<END GUIDANCE>>>\n"
+    else:
+        system += "\n\nNo judging guidance file was provided for this run: use the rubric as written.\n"
     user = build_user_message(_read_text(brief_path), named)
 
     attempts_log = []
     llm, results, missing = None, [], list(named)
+    weights = dict(WEIGHTS)
     for attempt in range(1, max_attempts + 1):
         t0 = time.time()
         raw = provider.complete(system, user, temperature)
@@ -267,7 +320,9 @@ def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | P
         attempts_log.append(entry)
         try:
             llm = _extract_json(raw)
-            results, missing = _normalise(llm, named)
+            # Weights can only change when a guidance file was actually supplied.
+            weights = resolve_weights(llm.get("weight_overrides")) if guidance_text else dict(WEIGHTS)
+            results, missing = _normalise(llm, named, weights)
         except (json.JSONDecodeError, AttributeError, TypeError) as e:
             entry["error"] = f"Could not parse JSON: {e}"
             continue
@@ -278,7 +333,7 @@ def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | P
         raise RuntimeError("Judge returned no parsable JSON after retries; see judge_trace.json")
     for name in missing:  # Should be rare; never silently drop a prompt.
         results.append({"file": name, "disqualified": True, "hard_fails": ["JUDGE: model did not return a judgement for this file"],
-                        "scores": {c: 1 for c in CRITERIA}, "weighted": weighted_score({c: 1 for c in CRITERIA}),
+                        "scores": {c: 1 for c in CRITERIA}, "weighted": weighted_score({c: 1 for c in CRITERIA}, weights),
                         "strengths": [], "failures": [], "slop_markers": [], "fix": "", "skipped_as_duplicate_of": None,
                         "_direction": "", "_pitch": "", "_dups": []})
 
@@ -294,6 +349,9 @@ def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | P
     result = {
         "brief_summary": str(llm.get("brief_summary") or ""),
         "slop_baseline": list(llm.get("slop_baseline") or []),
+        "guidance_file": str(guidance_path) if guidance_text else None,
+        "guidance_applied": [str(g) for g in (llm.get("guidance_applied") or [])] if guidance_text else [],
+        "weights": weights,
         "results": public_results,
         "top2": top2,
         "no_winner_reason": no_winner,
@@ -306,6 +364,8 @@ def run_judge(brief_path: str | Path, prompt_inputs: list[str], out_dir: str | P
         "provider": provider.name,
         "model": provider.model,
         "brief": str(brief_path),
+        "guidance": str(guidance_path) if guidance_text else None,
+        "weights": weights,
         "inputs": {name: str(p) for name, p in named.items()},
         "started_at": started.isoformat(),
         "finished_at": datetime.now(timezone.utc).isoformat(),

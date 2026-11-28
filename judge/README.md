@@ -16,6 +16,25 @@ No dependencies beyond Python 3.10+.
 python -m judge --brief briefs/02-nike.md --prompts path/to/prompts/ --out outputs/judge/nike
 # --prompts accepts folders (all *.txt inside) and/or individual files
 # --provider gemini|fal overrides JUDGE_PROVIDER
+# --guidance notes.md   optional judging guidance (see below)
+```
+
+## Guidance file (optional)
+
+Pass `--guidance path/to/notes.md` (or set `JUDGE_GUIDANCE` in `.env`) with suggestions and
+decisions for judging the current prompts. The rubric is still the baseline; the guidance
+edits it on top. It can add brand-specific slop markers, change how a criterion is read,
+add its own hard fails (`HFG`), or change weights if it explicitly asks for that. It can't
+change the output format, the 1–5 scale, the brief-fit gate or the exact-copy rule. Guidance
+about the finished video is read as "what the prompt must direct". The judge lists how it
+applied each point in `guidance_applied`. With no guidance file it runs on the rubric alone.
+
+Example:
+
+```markdown
+- Nike: penalise athlete-hero slow-mo montages as slop.
+- Prefer prompts that use code overlays for any text; treat in-scene text as a hard fail.
+- Weights: feasibility 20, surprise 10 (keep others).
 ```
 
 From Python:

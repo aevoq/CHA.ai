@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from .env import load_env
@@ -17,6 +18,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--brief", required=True, help="Path to the brief (.md/.txt)")
     ap.add_argument("--prompts", required=True, nargs="+", help="Prompt .txt files and/or folders containing them")
     ap.add_argument("--out", default="outputs/judge", help="Output folder (default: outputs/judge)")
+    ap.add_argument("--guidance", help="Optional .md with judging suggestions/decisions that refine the rubric "
+                    "(default: JUDGE_GUIDANCE from .env, if set)")
     ap.add_argument("--provider", choices=["gemini", "fal"], help="Override JUDGE_PROVIDER from .env")
     ap.add_argument("--temperature", type=float, default=0.2)
     ap.add_argument("--env", help="Path to a .env file (default: ./.env)")
@@ -24,8 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     load_env(args.env)
+    guidance = args.guidance or os.environ.get("JUDGE_GUIDANCE") or None
     try:
-        result = run_judge(args.brief, args.prompts, args.out, args.provider, args.temperature)
+        result = run_judge(args.brief, args.prompts, args.out, args.provider, args.temperature,
+                           guidance_path=guidance)
     except (ProviderError, FileNotFoundError, ValueError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -33,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
+        if result["guidance_file"]:
+            print(f"guidance: {result['guidance_file']} ({len(result['guidance_applied'])} points applied)")
+            if any(v != d for v, d in zip(result["weights"].values(), (20, 15, 20, 20, 15, 10))):
+                print(f"weights: {result['weights']}")
         for r in result["results"]:
             flag = " DQ" if r["disqualified"] else (" fit<3" if r["scores"]["brief_fit"] < 3 else "")
             dup = f" (dup of {r['skipped_as_duplicate_of']})" if r["skipped_as_duplicate_of"] else ""

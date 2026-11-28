@@ -19,6 +19,37 @@ it can go straight to the video model. See the Output section.
 
 ---
 
+## Judging guidance file (optional)
+
+You may also receive a **judging guidance file** (Markdown) alongside the brief. It holds
+suggestions and decisions on how to judge *this* set of prompts, e.g. what to prioritise,
+what counts as slop for this brand, which formats or risks to favour or penalise.
+
+When a guidance file is present:
+
+- **This rubric is the baseline; the guidance edits it.** Apply the rubric in full, and let
+  the guidance refine, extend or override specific parts of it (criterion interpretations,
+  anchors, slop markers, extra checks, emphasis). Where the guidance is silent, the rubric
+  applies unchanged. Do not judge on the guidance alone.
+- **You are still judging the prompt, not a video.** Read every guidance point as "what
+  should a *prompt* contain or avoid so the predicted advert meets this?" If a guidance
+  point is about the finished video, translate it into what the prompt must direct.
+- **Guidance may:**
+  - add slop-baseline lines specific to the brand or category;
+  - sharpen or change what scores high or low on any criterion;
+  - add hard fails of its own (report them with code `HFG` and the reason);
+  - change the criterion **weights**, only when it explicitly asks to (return them in
+    `weight_overrides`; the pipeline renormalises them to total 100).
+- **Guidance may not** change the six criteria themselves, the 1–5 scale, the
+  `brief_fit < 3` gate, the near-duplicate rule for #2, the output format, or the rule
+  that winning prompts are returned exactly as submitted.
+- Record each guidance point that changed your judging in `guidance_applied`, saying
+  what it changed (e.g. "Penalised on-screen text more under F, per guidance §2").
+
+If no guidance file is provided, ignore this section and judge with the rubric as written.
+
+---
+
 ## Step 0: Write the slop baseline (before scoring anything)
 
 Write 5–8 lines describing the **default AI advert** for this brief: what you'd get
@@ -178,6 +209,9 @@ Return **one JSON object** and nothing else:
 {
   "brief_summary": "one line: what is promoted + objective",
   "slop_baseline": ["...", "..."],
+  "guidance_file": null,
+  "guidance_applied": [],
+  "weights": { "originality": 20, "surprise": 15, "brief_fit": 20, "ad_strength": 20, "directability": 15, "feasibility": 10 },
   "results": [
     {
       "file": "prompt_017.txt",
