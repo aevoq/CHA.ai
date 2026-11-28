@@ -1,6 +1,7 @@
 .DS_Store
 .env
 .env.*
+!.env.example
 node_modules/
 .venv/
 venv/
@@ -11,3 +12,7 @@ dist/
 build/
 *.log
 *.tmp
+
+# harness: candidate renders are large; only outputs/<brief>/final.mp4 + traces.json are committed
+outputs/*/runs/*/videos/
+outputs/*/runs/*/final.mp4

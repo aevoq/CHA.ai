@@ -1,0 +1,5 @@
+requests>=2.31
+anthropic>=0.40   # only needed if you use ANTHROPIC_API_KEY instead of FAL_KEY
+# optional
+youtube-transcript-api>=1.0   # transcripts for YouTube videos
+yt-dlp                        # manual URL list + --frames (also needs ffmpeg on PATH)
