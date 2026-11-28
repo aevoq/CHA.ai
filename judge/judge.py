@@ -129,18 +129,49 @@ def build_user_message(brief_text: str, named: dict[str, Path]) -> str:
     return "".join(parts)
 
 
+def _strip_trailing_commas(t: str) -> str:
+    """Remove commas right before } or ] outside strings - the most common LLM JSON slip (it cost a full
+    2-3 minute re-judge in two runs). String contents are left exactly as they are."""
+    out, in_str, esc, i = [], False, False, 0
+    while i < len(t):
+        ch = t[i]
+        if in_str:
+            out.append(ch)
+            esc = (ch == "\\") and not esc
+            if ch == '"' and not esc:
+                in_str = False
+        elif ch == '"':
+            in_str, esc = True, False
+            out.append(ch)
+        elif ch == ",":
+            j = i + 1
+            while j < len(t) and t[j] in " \t\r\n":
+                j += 1
+            if j < len(t) and t[j] in "}]":
+                i += 1
+                continue
+            out.append(ch)
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _extract_json(text: str) -> dict:
     t = text.strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", t, re.S)
     if fence:
         t = fence.group(1).strip()
-    try:
-        return json.loads(t)
-    except json.JSONDecodeError:
-        start, end = t.find("{"), t.rfind("}")
-        if start != -1 and end > start:
-            return json.loads(t[start:end + 1])
-        raise
+    start, end = t.find("{"), t.rfind("}")
+    for cand in (t, t[start:end + 1] if start != -1 and end > start else None):
+        if cand is None:
+            continue
+        for fix in (lambda x: x, _strip_trailing_commas):
+            try:
+                return json.loads(fix(cand))
+            except json.JSONDecodeError:
+                continue
+    return json.loads(t)  # raises with the original error
 
 
 def _clamp_score(v) -> int:
