@@ -9,6 +9,7 @@ Add a model by adding an entry here. Registry order = cheapest first.
 from __future__ import annotations
 
 import asyncio
+import json
 import subprocess
 import time
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from typing import Callable
 import fal_client
 import httpx
 
+from .prompts import compact_prompt
 from .log import say
 from .trace import Tracer
 from .types import PromptCandidate, VideoResult
@@ -43,6 +45,9 @@ class VideoModel:
     i2v_field: str = "image_url"
     i2v_drop: tuple[str, ...] = ()  # args the i2v endpoint doesn't take (the start image sets the canvas)
     ref_start_field: str | None = None  # ref endpoint that ALSO takes a start frame (keeps the product ref too)
+    # native multi-shot: the whole storyboard as ONE generation with real cuts (one world, continuous audio)
+    multi_field: str | None = None
+    multi_limit: int = 512  # max characters per shot prompt
 
     def ref_label(self, i: int) -> str:
         """How the prompt refers to reference image i (1-based) on this endpoint."""
@@ -157,6 +162,7 @@ REGISTRY: dict[str, VideoModel] = {
             {"draft": "720p", "hd": "1080p"},
             "kling/v4/reference-to-video", "image_urls", "@Image1",
             "kling/v4/image-to-video", "start_image_url", ("aspect_ratio",), "start_image_url",
+            multi_field="multi_prompt",
         ),
         VideoModel(
             "veo-3.1",
@@ -258,6 +264,70 @@ def stitch(parts: list[Path], transitions: list[str], dest: Path) -> float:
             str(dest)]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return total
+
+
+def multishot_call(m: VideoModel, c: PromptCandidate, quality: str, product_url: str | None,
+                   logo_url: str | None) -> tuple[str, dict]:
+    """(endpoint, arguments) rendering the whole storyboard in one call via the model's multi-shot field."""
+    refs = [u for u in (product_url, logo_url) if u]
+    a = m.build(c, m.tiers[quality])
+    a.pop("prompt", None)
+    labels = {u: m.ref_label(i + 1) for i, u in enumerate(refs)} if m.ref_endpoint else {}
+    pre = []
+    if product_url and product_url in labels:
+        pre.append(f"{labels[product_url]} is the exact product - keep its shape, colours and details.")
+    if logo_url and logo_url in labels:
+        pre.append(f"{labels[logo_url]} is the brand mark - draw exactly this shape wherever it appears.")
+    shots = []
+    for i, sh in enumerate(c.shots):
+        sc = dict(sh["scene"])
+        beats = json.loads(sc.pop("beats")) if sc.get("beats") else None
+        prefix = " ".join(pre) if i == 0 else (f"Same product as {labels[product_url]}." if product_url in labels else "")
+        shots.append({"prompt": compact_prompt(sc, beats, m.multi_limit, prefix, first=i == 0),
+                      "duration": int(sh["duration_s"])})
+    a[m.multi_field] = shots
+    a["duration"] = _clamp(sum(x["duration"] for x in shots), 3, 30)
+    if refs and m.ref_endpoint:
+        a[m.ref_field] = refs
+        return m.ref_endpoint, a
+    return m.endpoint, a
+
+
+async def _render_multishot(c: PromptCandidate, m: VideoModel, out_dir: Path, tracer: Tracer, quality: str,
+                            ref_url: str | None, logo_url: str | None, sem: asyncio.Semaphore) -> VideoResult:
+    """The storyboard as ONE generation with real cuts. The retry drops the logo reference."""
+    vid = f"{c.id}__{m.key}"
+    dest = out_dir / f"{vid}.mp4"
+    t0 = time.monotonic()
+    err = None
+    for attempt in (1, 2):
+        endpoint, args = multishot_call(m, c, quality, ref_url, logo_url if attempt == 1 else None)
+        async with sem:
+            with tracer.step(f"render-{vid}-multishot", model=endpoint,
+                             inputs={"prompt_id": c.id, "model_key": m.key, "mode": "multi-shot", "attempt": attempt,
+                                     "shots": len(c.shots), "logo_ref": bool(logo_url) and attempt == 1,
+                                     "est_usd": round(m.cost(c, quality), 3)},
+                             prompt="\n".join(x["prompt"] for x in args[m.multi_field])) as st:
+                try:
+                    res = await fal_client.subscribe_async(endpoint, arguments=args, client_timeout=1200)
+                    url = (res.get("video") or {}).get("url")
+                    if not url:
+                        raise RuntimeError(f"no video url in response keys={list(res)}")
+                    await _download(url, dest)
+                    st.tool_call(endpoint, args, {k: v for k, v in res.items() if k != "video"} | {"video_url": url})
+                    st.output(ok=True, local_path=str(dest))
+                    info = [{"n": sh["n"], "transition": "cut", "mode": "multi-shot", "endpoint": endpoint,
+                             "prompt": x["prompt"], "duration_s": x["duration"]}
+                            for sh, x in zip(c.shots, args[m.multi_field])]
+                    return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint=endpoint, arguments=args,
+                                       ok=True, video_url=url, local_path=str(dest), shots=info,
+                                       duration_ms=int((time.monotonic() - t0) * 1000))
+                except Exception as e:
+                    err = f"{type(e).__name__}: {e}"
+                    st.tool_call(endpoint, args, {"error": err})
+                    st.output(ok=False, error=err)
+    return VideoResult(id=vid, prompt_id=c.id, model_key=m.key, endpoint="multi-shot", arguments={}, ok=False,
+                       error=err, duration_ms=int((time.monotonic() - t0) * 1000))
 
 
 async def _render_shot(c: PromptCandidate, m: VideoModel, sh: dict, transition: str, out_dir: Path, tracer: Tracer,
@@ -368,6 +438,7 @@ async def render_all(
     concurrency: int = 8,
     logo_url: str | None = None,
     chain: bool = False,
+    multishot: bool = True,
 ) -> list[VideoResult]:
     sem = asyncio.Semaphore(concurrency)
     total = len(candidates) * len(models)
@@ -377,7 +448,13 @@ async def render_all(
         nonlocal done
         if len(c.shots) > 1:
             try:
-                vr = await _render_storyboard(c, m, out_dir, tracer, quality, ref_url, sem, logo_url, chain)
+                vr = None
+                if m.multi_field and multishot and not chain:  # one generation with real cuts; else render shots separately
+                    vr = await _render_multishot(c, m, out_dir, tracer, quality, ref_url, logo_url, sem)
+                    if not vr.ok:
+                        say(f"  ! multi-shot failed ({(vr.error or '')[:120]}); rendering shots separately")
+                if vr is None or not vr.ok:
+                    vr = await _render_storyboard(c, m, out_dir, tracer, quality, ref_url, sem, logo_url, chain)
             except Exception as e:  # stitching/upload problems must not kill the run
                 vr = VideoResult(id=f"{c.id}__{m.key}", prompt_id=c.id, model_key=m.key, endpoint="storyboard",
                                  arguments={}, ok=False, error=f"{type(e).__name__}: {e}")

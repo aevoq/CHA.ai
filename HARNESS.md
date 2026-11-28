@@ -6,6 +6,11 @@ brief.md ─► product photo + brief read ─► 20 storyboards (3 shots × ~5 
           ─► video judge ─► voice-over + end card ─► final.mp4 + traces.json
 ```
 
+**Kling renders the storyboard in one call (multi-shot, the default).** Kling v4's `multi_prompt` takes a prompt and a length for each shot and returns **one video with real cuts**. That keeps one world (character, location, light), continuous native audio, and needs a single render of about 3–4 minutes.
+- Each shot prompt is limited to 512 characters, so `compact_prompt` drops the least important parts first: the repeated camera cue, the guard, the shared look on later shots, then the final frame and the context.
+- The product photo and logo are passed as references.
+- If the multi-shot call fails, the shots are rendered separately instead. `--no-multishot` forces separate shots.
+
 **Storyboards** (`--shots 3`, the default; `--shots 1` gives single-shot ads):
 - Shot 1 is the hook and uses the product photo as a reference.
 - A **cut** shot uses the product photo *and* the previous shot's last frame as references: new angle, same character, setting and look.

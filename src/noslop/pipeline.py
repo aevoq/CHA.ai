@@ -47,6 +47,7 @@ class RunConfig:
     use_history: bool = True
     voiceover: bool = True
     end_card: bool = True
+    multishot: bool = True  # models with native multi-shot (Kling) render the storyboard in one call
     chain_shots: bool = False  # True: render shots one after another, each from the previous shot (slower)
     recalibrate: bool = False  # judge's median re-check: shifts scores, rarely the ranking; ~1.5-2 min
     revise: bool = True  # revise the shortlist from the judge's feedback (+~3 min, ~$0.50)
@@ -300,6 +301,7 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         top, cfg.models, run_dir / "videos", tracer, quality=cfg.quality,
         ref_url=(ref.fal_url or None) if ref else None, concurrency=cfg.concurrency,
         logo_url=(ref.logo_fal_url or None) if ref else None, chain=cfg.chain_shots,
+        multishot=cfg.multishot,
     )
     # only successful renders are billed; record before anything else can fail
     cand_by_id = {c.id: c for c in top}

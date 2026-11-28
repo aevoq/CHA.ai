@@ -42,6 +42,8 @@ def main() -> None:
     ap.add_argument("--prompts", default="", help="with --from-run: comma-separated prompt ids to render, e.g. p01,p04")
     ap.add_argument("--no-voiceover", action="store_true", help="finish without a voice-over")
     ap.add_argument("--no-endcard", action="store_true", help="finish without the brand end card")
+    ap.add_argument("--no-multishot", action="store_true",
+                    help="Kling: render shots as separate clips and stitch them, instead of one multi-shot generation")
     ap.add_argument("--chain-shots", action="store_true",
                     help="render shots one after another, each from the previous shot's last frame (slower; default: "
                          "shot 1 first, then the rest in parallel from its last frame)")
@@ -86,6 +88,7 @@ def main() -> None:
         end_card=not a.no_endcard,
         revise=not a.no_revise,
         chain_shots=a.chain_shots,
+        multishot=not a.no_multishot,
         recalibrate=a.recalibrate,
         music=None if a.music == "none" else a.music,
         music_file=a.music_file,

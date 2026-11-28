@@ -230,6 +230,42 @@ def assemble_prompt(scene: dict[str, str], beats: list[dict] | None = None) -> s
     return " ".join(p for p in parts if p)
 
 
+def compact_prompt(scene: dict[str, str], beats: list[dict] | None, limit: int, prefix: str = "",
+                   first: bool = True) -> str:
+    """assemble_prompt squeezed under `limit` characters (Kling multi-shot: 512 per shot). Drops the least
+    important parts first: the repeated camera cue and guard, the shared look on later shots (the model keeps it
+    within one generation), final frame, context, then trims the audio line; truncates only as a last resort."""
+    sc = dict(scene)
+
+    def render() -> str:
+        text = assemble_prompt(sc, beats)
+        return (prefix + " " + text).strip() if prefix else text
+
+    steps = [("guard",), ("camera_repeat",)]
+    if not first:
+        steps += [("palette",), ("light",)]
+    steps += [("final_frame",), ("context",), ("palette",), ("audio_short",), ("light",), ("consequence",)]
+    text = render()
+    for (step,) in steps:
+        if len(text) <= limit:
+            return text
+        if step == "camera_repeat":
+            mv = sc.get("camera_move", "")
+            text = text[: -len(f" Camera: {mv.rstrip('.')}.")] if mv and text.endswith(f"Camera: {mv.rstrip('.')}.") else text
+            if len(text) <= limit:
+                return text
+            continue
+        if step == "audio_short" and sc.get("audio"):
+            sc["audio"] = sc["audio"].split(".")[0]
+        else:
+            sc.pop(step, None)
+        text = render()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    return cut[: max(cut.rfind(". ") + 1, cut.rfind(" "))].rstrip()
+
+
 WILDCARDS = [
     "no humans on screen",
     "the colour palette is limited to two colours plus black",
