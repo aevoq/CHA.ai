@@ -169,10 +169,54 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
     return lines + ([cur] if cur else [])
 
 
-def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
-    """Transparent full-frame PNG: the tagline large in bold condensed type, centred, with the brand in spaced
-    capitals under it. It sits over a blurred, darkened freeze of the last frame (done in compose), so it never
-    has to fight the picture or land on a face."""
+def prepare_logo(path: Path | None) -> Image.Image | None:
+    """The brand logo cut out for the dark end card: plain background keyed out, cropped, and a one-colour mark
+    turned white. None if there's no file or it isn't a clean logo on a plain background."""
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        im = Image.open(path).convert("RGB")
+    except Exception:
+        return None
+    im.thumbnail((1600, 1600))
+    w, h = im.size
+    px = im.load()
+    border = [px[x, y] for x in range(0, w, max(1, w // 64)) for y in (0, h - 1)] + \
+             [px[x, y] for y in range(0, h, max(1, h // 64)) for x in (0, w - 1)]
+    bg = tuple(sorted(c[i] for c in border)[len(border) // 2] for i in range(3))
+    spread = max(abs(c[i] - bg[i]) for c in border for i in range(3))
+    if spread > 60:  # busy border: a photo, not a logo on a plain background
+        return None
+    alpha = Image.new("L", (w, h))
+    a = alpha.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            d = ((r - bg[0]) ** 2 + (g - bg[1]) ** 2 + (b - bg[2]) ** 2) ** 0.5
+            a[x, y] = max(0, min(255, int((d - 40) * 255 / 60)))
+    box = alpha.getbbox()
+    if not box:
+        return None
+    rgba = im.copy()
+    rgba.putalpha(alpha)
+    rgba = rgba.crop(box)
+    # one-colour mark (most logos): draw it white; a multi-colour logo keeps its colours
+    opaque = [c for c, al in zip(rgba.convert("RGB").getdata(), rgba.getchannel("A").getdata()) if al > 200]
+    if opaque:
+        hsv = Image.new("RGB", (len(opaque), 1))
+        hsv.putdata(opaque)
+        sat = sum(pv[1] for pv in hsv.convert("HSV").getdata()) / len(opaque)
+        if sat < 80:
+            white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            white.putalpha(rgba.getchannel("A"))
+            rgba = white
+    return rgba
+
+
+def render_card(plan: FinishPlan, w: int, h: int, dest: Path, logo: Path | None = None) -> None:
+    """Transparent full-frame PNG: the tagline large in bold condensed type, centred, with the brand's logo under it
+    (or the brand in spaced capitals when there's no clean logo). It sits over a blurred, darkened freeze of the
+    last frame (done in compose), so it never has to fight the picture or land on a face."""
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     max_w = int(w * 0.84)
@@ -199,15 +243,27 @@ def render_card(plan: FinishPlan, w: int, h: int, dest: Path) -> None:
     line_h = int(tag_px * 1.02)
     rule_gap = int(tag_px * 0.45)
     asc, desc = tag_f.getmetrics()
+    mark = prepare_logo(logo)
+    if mark is not None:  # logo sized by height, capped in width
+        lh = int((tag_px if tagline else min(w, h) * 0.16) * 1.15)
+        lw = int(mark.width * lh / mark.height)
+        if lw > w * 0.42:
+            lw, lh = int(w * 0.42), int(mark.height * w * 0.42 / mark.width)
+        mark = mark.resize((max(1, lw), max(1, lh)), Image.LANCZOS)
+    brand_block_h = (mark.height if mark is not None else sum(brand_f.getmetrics())) if (brand or mark) else 0
     block_h = (len(tag_lines) * line_h - (line_h - asc - desc) if tag_lines else 0) \
-        + (rule_gap * 2 + sum(brand_f.getmetrics()) if brand else 0)
+        + ((rule_gap * 2 if mark is None else int(rule_gap * 1.6)) + brand_block_h if brand_block_h else 0)
     y = (h - block_h) // 2 - int(h * 0.02)
     white = (255, 255, 255, 255)
     for ln in tag_lines:
         lw = draw.textlength(ln, font=tag_f)
         draw.text(((w - lw) / 2, y), ln, font=tag_f, fill=white)
         y += line_h
-    if brand:
+    if mark is not None:
+        if tag_lines:
+            y += int(rule_gap * 1.6) - (line_h - asc - desc)
+        img.alpha_composite(mark, ((w - mark.width) // 2, int(y)))
+    elif brand:
         if tag_lines:
             y += rule_gap - (line_h - asc - desc)
             rw = max(int(brand_w * 0.6), int(w * 0.12))  # a short rule between line and brand
@@ -377,7 +433,8 @@ async def _music(model: str, d, sections: list, dest: Path, st,
 
 async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tracer: Tracer, *,
                  voiceover: bool = True, end_card: bool = True, context: str = "",
-                 music: str | None = "elevenlabs", music_file: Path | None = None, vocals: str = "auto") -> Path:
+                 music: str | None = "elevenlabs", music_file: Path | None = None, vocals: str = "auto",
+                 logo: Path | None = None) -> Path:
     """Returns the finished video path, or `raw` unchanged if anything fails.
 
     plan (VO line, tagline, brand) -> music direction (may choose a SUNG JINGLE built on the tagline) ->
@@ -416,7 +473,7 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                 card = None
                 if end_card and plan.brand:
                     card = dest.with_name(dest.stem + "_card.png")
-                    render_card(plan, w, h, card)
+                    render_card(plan, w, h, card, logo=logo)
                 music_path, sung = (await music_task) if music_task else (None, False)
                 if vo_task is None and not sung:  # the sung version didn't render: fall back to the spoken line
                     vo_task = asyncio.create_task(voice())

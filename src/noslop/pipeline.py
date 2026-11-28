@@ -18,7 +18,7 @@ from .revise import revise_shortlist
 from .brief_read import as_block, judge_guidance, read_brief
 from .finish import finish
 from .judges import PromptJudge, VideoJudge
-from .product_image import find_product_ref
+from .product_image import find_logo, find_product_ref
 from .prompts import generate_prompts, load_concept_history, load_insights, save_concept_history
 from .trace import Tracer
 from .types import Brief, PromptCandidate, PromptScore
@@ -337,7 +337,8 @@ async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_jud
         n_steps = len(tracer.doc["steps"])
         made = await finish(brief, next(c for c in top if c.id == winner.prompt_id), raw, final, tracer,
                             voiceover=cfg.voiceover, end_card=cfg.end_card, context=br_block,
-                            music=cfg.music, music_file=cfg.music_file, vocals=cfg.vocals)
+                            music=cfg.music, music_file=cfg.music_file, vocals=cfg.vocals,
+                            logo=find_logo(brief_dir / "product") if cfg.use_product_ref else None)
         if made == raw:
             shutil.copyfile(raw, final)
         finish_usd = _llm_cost_steps(tracer.doc["steps"][n_steps:])

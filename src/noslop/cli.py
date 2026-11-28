@@ -140,6 +140,7 @@ def finish_main() -> None:
     from .trace import Tracer
     from .types import PromptCandidate, load_brief
 
+    from .product_image import find_logo
     ap = argparse.ArgumentParser(prog="noslop-finish")
     ap.add_argument("brief", type=Path)
     ap.add_argument("video", type=Path, help="rendered clip, e.g. outputs/<brief>/runs/<id>/videos/p01__minimax-h3.mp4")
@@ -167,7 +168,8 @@ def finish_main() -> None:
     ctx = as_block(BriefRead.model_validate_json(br_file.read_text())) if br_file.is_file() else ""
     made = asyncio.run(finish(brief, cand, a.video, out, tracer, voiceover=not a.no_voiceover,
                               end_card=not a.no_endcard, context=ctx, music=None if a.music == "none" else a.music,
-                              music_file=a.music_file, vocals=a.vocals))
+                              music_file=a.music_file, vocals=a.vocals,
+                              logo=find_logo(REPO_ROOT / "outputs" / brief.slug / "product")))
     tracer.finish(str(made))
     usd = _llm_cost_steps(tracer.doc["steps"])
     _append_spend(REPO_ROOT / "outputs", {"run_id": "finish-only", "brief": brief.slug, "stage": "finish",

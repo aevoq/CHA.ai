@@ -270,6 +270,12 @@ async def find_product_ref(brief: Brief, out_dir: Path, tracer: Tracer, *, refre
             return None
 
 
+def find_logo(product_dir: Path) -> Path | None:
+    """The cached brand logo for a brief (outputs/<brief>/product/logo.*), if the scraper found one."""
+    hits = sorted(Path(product_dir).glob("logo.*")) if Path(product_dir).is_dir() else []
+    return hits[0] if hits else None
+
+
 def _ext(data: bytes) -> str:
     return ".png" if data[:8].startswith(b"\x89PNG") else ".webp" if data[8:12] == b"WEBP" else ".jpg"
 
