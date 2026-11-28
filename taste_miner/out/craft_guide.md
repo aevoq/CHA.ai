@@ -24,6 +24,41 @@ _Everything here must be producible by our pipeline: AI-generated images and vid
 - **Argument already in progress**: Open mid-conflict with a provocative line (on-screen text or voiceover) aimed at something visible on screen. Let the tension exist before any context.
 - **Contrarian reassurance claim**: State a belief the viewer holds and flip it ('you don't need to be creative', 'easier than you think'). Show the proof immediately.
 
+## Comedic relief (light-hearted ads)
+_From web research on 2026 brand ads, the 2026 Super Bowl and Cannes Lions humour winners, and meme marketing that backfired. The 13 meme formats behind it, with sources, are in `meme_guide.md` / `meme_library.json`. Use with Mode 1: Comedy in `ad_mode.md`._
+
+- **The product causes or resolves the joke; it isn't a sticker on it.** The 2026 Cannes Film Grand Prix (Claude, by Mother London) sent up overblown AI-ad promises, and Columbia's Brand Experience Grand Prix put its gear through an absurd 'expedition'. In both, the joke only works because of what the product really does.
+- **Play it straight.** The humour that won in 2026 was dry and committed, not winking: total seriousness about trivial stakes, genre craft (lighting, framing, timing, sound) applied to a small moment, and no mugging to camera.
+- **Borrow a meme's structure, never the meme.** No original image, footage, sound, caption template or catchphrase, and no real people. Brands get sued for reusing memes without rights, and formats tied to stock photos of real people are out. Rebuild the mechanic with original characters and the client's product.
+- **Make the joke readable without on-screen text.** Many memes live in captions (POV, two buttons, expectation vs reality). Our shots can't show text: no captions, labelled buttons, signs or title cards. Set up the joke with pictures, sound effects and the one voice-over line. The end card is the only text.
+- **Kind humour only.** Laugh at situations, objects and the category, never at a person or group. No insults or put-downs, and no punching down at age, bodies, money, homes, jobs or beliefs. No politics, religion, tragedy, death, health scares or sexual content. Escalations stay absurd and harmless (a raccoon moves in), never into real hardship (losing a job, ending up homeless).
+- **Choose evergreen structures over trend-jacking.** Trends move on before an ad ships, an old meme reads as out of touch, and meme-savvy audiences punish brands that appropriate memes. If you use a current trend, take only its mechanic, so the joke works for someone who has never seen the meme.
+- **Be funny first, and make the brand clear by the end.** A meme that reads as a promo erodes credibility, and a joke that hides the product fails the shared brand check (S5). Aim for one clear laugh, with the punchline landing at least 3 s before the end, leaving room for a button and the end card.
+- **Don't take the celebrity shortcut.** Most 2026 Super Bowl comedy leaned on stars. We can't use real people, so the idea and the craft have to carry it.
+
+**Comedy formats that suit our pipeline** (pick at most one; beats and examples are in `meme_guide.md`):
+- **Expectation vs reality** (incongruity): a glossy ideal, a hard cut to the honest mess, then the product closes the gap.
+- **Genre parody** (incongruity): genre signals in frame one (telenovela lighting, nature-documentary framing), melodrama around a trivial moment, and the product delivers the climax.
+- **Absurd proof test** (exaggeration): a sober claim, an absurdly extreme test treated as science, and the product survives to a deadpan result.
+- **Category-cliché deadpan** (deadpan): the category's overblown ad stalls, and the product just does the plain, real thing.
+- **Anxiety snowball** (escalation): a tiny worry snowballs into harmless imagined consequences, then a hard stop on the product and silence.
+- **Walking away from it all** (deadpan): one figure calmly turns away from the busy routine and makes a long, dignified walk to the product.
+- **Review taken literally** (loophole): a review line in the voice-over, acted out literally, with the product as the honest reason.
+- **Built from the product** (exaggeration): a familiar thing, a detail that gives it away, then the reveal that it's all product.
+- **The product performs** (incongruity): the product earnestly performs with total commitment, using movement and sound effects, not lip-sync.
+- **Impossible dilemma** (loophole): two physical, unlabelled options; the dilemma escalates, then the product turns out to be both.
+- **Nostalgia POV room** (incongruity): a dreamy room from a past era, shown through objects rather than a caption, with the product as its hero.
+- **Absurdist hybrid creature** (incongruity): an original creature fused with the product that does the product's job. Never copy existing meme characters.
+- **POV skit** (exaggeration): the camera is the viewer in a familiar moment that escalates absurdly until the product resolves it. The camera establishes the POV, not a caption.
+
+**Avoid in comedy:**
+- A meme that has already peaked, or a joke that only lands if you recognise the meme.
+- An ad wearing a meme: forced, promotional and not actually funny.
+- Edgy wordplay or before/after framing that can read as a put-down of people.
+- Dark stunts such as killing off a mascot. They need a long-running persona, and death isn't light-hearted.
+- Deliberately 'badly made' edits. On an AI pipeline they read as technical failure.
+- A brand-voice mismatch, such as a corporate product using a cartoon meme template.
+
 ## Format library (pick one that fits the brief; don't repeat the last few runs')
 - **Twist-mechanic mystery** — Show, don't narrate: the product seems broken or strange, people react with confusion, a hidden rule is revealed, a warm human payoff follows. *Steal:* Find the single physical or design quirk in the brief's product and stage it as a mystery before explaining it. *Fits:* Consumer goods, events, any product with a clever design quirk or giveaway mechanic. *Look:* Close-ups on the mechanism, then faces; bold captions; vertical framing. *Sound:* Upbeat voiceover over a light music bed that lifts at the reveal. *AI build:* Generated video clips for each beat; captions and timing in code.
 - **Loophole punchline series** — Bold claim, then a technically true undercut, repeated three or four times with escalating examples. *Steal:* Write one bold claim the product can technically back, then undercut it absurdly in quick rhythmic succession. *Fits:* Challenger brands, playful consumer products, low-budget causes. *Look:* Still-image cutaways, bold name callouts, hard cuts on each punchline. *Sound:* Deadpan voiceover, minimal music, a beat of silence before each reveal. *AI build:* Generated stills plus kinetic text in code; text-to-speech with pauses.

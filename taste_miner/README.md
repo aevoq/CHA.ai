@@ -48,3 +48,18 @@ patterns that appear **more often in hits than in baselines**, so it doesn't lis
 - Viewer comments are pulled for every hit and baseline, because they're the most direct evidence of *why* people liked something.
 - The guide is a menu of options, not a template. Feed the harness a random subset of formats each run
   so the outputs keep varying.
+
+## Meme library (comedy mode)
+`meme_miner.py` uses **Gemini with Google Search** to find meme formats that brands use in commercials,
+then curates them into a brand-safe library for Mode 1 (Comedy) in `out/ad_mode.md`.
+```bash
+python meme_miner.py                                  # -> out/meme_library.json + out/meme_guide.md
+python meme_miner.py --brief ../briefs/04-granola.md  # adds searches for that product's category
+python meme_miner.py --dry-run                        # show the searches, no API calls
+```
+- Needs `GEMINI_API_KEY` (repo-root `.env` or `taste_miner/.env`). Model: `MEME_MODEL`, else `GEMINI_MODEL`, else `gemini-3.1-pro-preview`.
+- Keeps the joke's **mechanic** only, never the meme's images, footage, sounds or the real people in it.
+- Brand-safe: no insults, no punching down, no politics, religion, tragedy or sexual content, no real people or copyrighted characters. The prompts enforce this, then a keyword screen in code drops anything that slips through. What was left out, and why, is listed in `meme_guide.md`.
+- Every format lists the web pages it came from (from Gemini's search grounding).
+- The pipeline picks it up automatically: comedy batches get 3 random formats as optional inspiration
+  (`NOSLOP_MEMES_PER_BATCH`, 0 = off). No library file means no change.

@@ -1,0 +1,505 @@
+{
+  "model": "gemini-3-flash-preview",
+  "started_at": "2026-11-28T14:50:49.193908+00:00",
+  "searches": [
+    {
+      "query": "research file: out/meme_research.json",
+      "formats": [
+        {
+          "name": "Expectation vs reality",
+          "mechanic": "Show the idealised version of a moment, then the honest messy version; the product is what closes the gap (or is the one thing that matches the expectation).",
+          "structure_beats": [
+            "the glossy expectation",
+            "hard cut to the messy reality",
+            "the product makes reality match, or is the only thing that did"
+          ],
+          "why_it_works": "Instantly relatable; viewers tag friends who live the 'reality' half.",
+          "comic_engine": "incongruity",
+          "brand_examples": [
+            {
+              "brand": "various",
+              "what_they_did": "two-panel expectation vs reality posts",
+              "year": "evergreen"
+            }
+          ],
+          "fits_products_like": "anything with a promise people usually find disappointing (coffee at home, meeting notes, gym kit)",
+          "freshness": "evergreen",
+          "cringe_risk": "the 'reality' half mocks people's homes, bodies or lives instead of the situation",
+          "source_ids_from_search": [
+            7,
+            4
+          ]
+        },
+        {
+          "name": "POV skit",
+          "mechanic": "The camera IS the viewer in an exaggerated everyday situation ('POV: your fourth back-to-back call'), so the joke happens to you.",
+          "structure_beats": [
+            "first-person view drops you into a familiar situation",
+            "it escalates absurdly",
+            "the product resolves it"
+          ],
+          "why_it_works": "Self-recognition; POV skits and mini stories outperform polished ads on TikTok.",
+          "comic_engine": "exaggeration",
+          "brand_examples": [
+            {
+              "brand": "Netflix",
+              "what_they_did": "POV meme format for a new-season launch",
+              "year": "2025"
+            }
+          ],
+          "fits_products_like": "products used in a specific recurring moment",
+          "freshness": "current trend",
+          "cringe_risk": "relies on a text caption to set the POV; brand voice imitating Gen Z slang",
+          "source_ids_from_search": [
+            3,
+            21,
+            8
+          ]
+        },
+        {
+          "name": "Anxiety snowball",
+          "mechanic": "One mildly unsettling thought snowballs into a full spiral in seconds; the product stops the spiral cold.",
+          "structure_beats": [
+            "a tiny worry",
+            "rapid escalation through ever-bigger imagined consequences",
+            "hard stop: product, calm, silence"
+          ],
+          "why_it_works": "Everyone recognises overthinking; the sudden stop is the laugh.",
+          "comic_engine": "escalation",
+          "brand_examples": [],
+          "fits_products_like": "products that remove a worry (notes you won't lose, reliable gear)",
+          "freshness": "current trend",
+          "cringe_risk": "trivialising real anxiety disorders; keep it to everyday worries",
+          "source_ids_from_search": [
+            21
+          ]
+        },
+        {
+          "name": "Walking away from it all",
+          "mechanic": "A lone figure calmly turns away from the crowd and walks off towards something absurdly far away, played completely straight.",
+          "structure_beats": [
+            "the busy crowd or routine",
+            "one character stops and turns away",
+            "the long, dignified walk, revealed to be towards the product"
+          ],
+          "why_it_works": "Taps 2026 burnout/opt-out mood; deadpan dignity is funny.",
+          "comic_engine": "deadpan",
+          "brand_examples": [
+            {
+              "brand": "BMW, Lidl",
+              "what_they_did": "reported adopting the nihilistic penguin meme",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "escape, break or treat products (coffee, a weekend, travel)",
+          "freshness": "current trend",
+          "cringe_risk": "using the original nature-documentary clip; tipping into bleak or depressive",
+          "source_ids_from_search": [
+            2,
+            3
+          ]
+        },
+        {
+          "name": "Loyalty swap (distracted glance)",
+          "mechanic": "Someone with their usual thing is visibly tempted by something better passing by; the product is the temptation.",
+          "structure_beats": [
+            "a character with the old option",
+            "the product passes by and they turn to look",
+            "the old option reacts"
+          ],
+          "why_it_works": "A universal template; the swap is instantly readable.",
+          "comic_engine": "incongruity",
+          "brand_examples": [
+            {
+              "brand": "Jimmy John's, Penguin Random House, Tinder",
+              "what_they_did": "used the distracted boyfriend template",
+              "year": "2017-2024"
+            }
+          ],
+          "fits_products_like": "challenger products asking people to switch",
+          "freshness": "fading",
+          "cringe_risk": "the original is a stock photo of real people; relationship jealousy can read as mean",
+          "source_ids_from_search": [
+            5,
+            6
+          ]
+        },
+        {
+          "name": "Genre parody",
+          "mechanic": "Stage a mundane product moment with the full grammar of an over-the-top genre (telenovela, sitcom, nature documentary), played straight.",
+          "structure_beats": [
+            "genre signals in the first second",
+            "melodrama escalates around a trivial product moment",
+            "the product delivers the genre's climax"
+          ],
+          "why_it_works": "Recognisable genre + trivial stakes = incongruity; strong at the 2026 Super Bowl.",
+          "comic_engine": "incongruity",
+          "brand_examples": [
+            {
+              "brand": "e.l.f.",
+              "what_they_did": "telenovela parody",
+              "year": "2026"
+            },
+            {
+              "brand": "Dunkin'",
+              "what_they_did": "90s sitcom reunion parody",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "everyday consumer products with small daily dramas",
+          "freshness": "evergreen",
+          "cringe_risk": "the 2026 versions lean on celebrities; we can't use real people, so the genre craft must carry it",
+          "source_ids_from_search": [
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "name": "The product performs",
+          "mechanic": "The product (or food) earnestly performs, sings or acts with total commitment, as if it were the star.",
+          "structure_beats": [
+            "an ordinary product shot",
+            "the product starts performing",
+            "a committed finale"
+          ],
+          "why_it_works": "Absurd commitment; praised in Hellmann's singing-bologna spot.",
+          "comic_engine": "incongruity",
+          "brand_examples": [
+            {
+              "brand": "Hellmann's",
+              "what_they_did": "singing bologna song parody",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "food, drink, objects with character",
+          "freshness": "evergreen",
+          "cringe_risk": "parodying a licensed song; lip-synced singing",
+          "source_ids_from_search": [
+            10,
+            12
+          ]
+        },
+        {
+          "name": "Built from the product",
+          "mechanic": "Something big and unexpected (a person, a building, a landscape) turns out to be made entirely of the product.",
+          "structure_beats": [
+            "a familiar thing seen normally",
+            "a detail gives it away",
+            "reveal: it's all the product"
+          ],
+          "why_it_works": "Reveal-based and visual; reviewers loved Pringles building a whole boyfriend from Pringles.",
+          "comic_engine": "exaggeration",
+          "brand_examples": [
+            {
+              "brand": "Pringles",
+              "what_they_did": "a boyfriend built out of Pringles",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "products with a distinctive shape or packaging",
+          "freshness": "current trend",
+          "cringe_risk": "relying on a celebrity; physics-heavy morphs AI may garble",
+          "source_ids_from_search": [
+            11,
+            12
+          ]
+        },
+        {
+          "name": "Category-cliché deadpan",
+          "mechanic": "Deadpan send-up of how a whole category usually advertises (overblown promises, glossy montages), then the product simply does the real thing.",
+          "structure_beats": [
+            "the familiar overblown category ad, slightly too sincere",
+            "it collapses under its own clichés",
+            "the product's plain, real benefit"
+          ],
+          "why_it_works": "Viewers are tired of category clichés; won the 2026 Cannes Film Grand Prix (Claude, by Mother London).",
+          "comic_engine": "deadpan",
+          "brand_examples": [
+            {
+              "brand": "Claude (Mother London)",
+              "what_they_did": "dry humour mocking overblown AI-ad promises; Film Grand Prix",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "challengers in categories full of hype (tech, wellness, sportswear)",
+          "freshness": "current trend",
+          "cringe_risk": "naming or showing competitors; becoming smug",
+          "source_ids_from_search": [
+            13,
+            14,
+            15
+          ]
+        },
+        {
+          "name": "Absurd proof test",
+          "mechanic": "Prove a product claim with a ridiculously over-committed test or expedition, documented with total seriousness.",
+          "structure_beats": [
+            "a sober claim",
+            "an absurdly extreme test, treated as science",
+            "the product survives; deadpan result"
+          ],
+          "why_it_works": "Demonstration plus spectacle; Columbia's 'Expedition Impossible' won the Brand Experience Grand Prix.",
+          "comic_engine": "exaggeration",
+          "brand_examples": [
+            {
+              "brand": "Columbia Sportswear",
+              "what_they_did": "Expedition Impossible: a deadpan expedition testing gear against flat-earth logic",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "durable or performance products",
+          "freshness": "evergreen",
+          "cringe_risk": "mocking a group of believers; keep the joke on the test, not on people",
+          "source_ids_from_search": [
+            13,
+            14,
+            16
+          ]
+        },
+        {
+          "name": "Fake review trope",
+          "mechanic": "Dramatise the over-the-top customer review ('it changed my life') literally, with the product at the centre.",
+          "structure_beats": [
+            "a review line, read aloud",
+            "the life-changing claim acted out literally",
+            "the product, as the honest reason"
+          ],
+          "why_it_works": "Everyone knows review-speak; making it literal is the joke (tipped for IKEA's mattress work).",
+          "comic_engine": "loophole",
+          "brand_examples": [
+            {
+              "brand": "IKEA",
+              "what_they_did": "mattress campaign using the fake-review trope",
+              "year": "2026"
+            }
+          ],
+          "fits_products_like": "products people review a lot (furniture, apps, kitchen gear)",
+          "freshness": "evergreen",
+          "cringe_risk": "reading as real fake reviews; needs to be clearly a joke",
+          "source_ids_from_search": [
+            13
+          ]
+        },
+        {
+          "name": "Mascot fake death stunt",
+          "mechanic": "The brand announces its mascot has died, then milks the 'mourning' online.",
+          "structure_beats": [
+            "shock announcement",
+            "mock mourning",
+            "resurrection tied to an action"
+          ],
+          "why_it_works": "Duolingo's 'Duo is Dead' drew over 120M TikTok views.",
+          "comic_engine": "deadpan",
+          "brand_examples": [
+            {
+              "brand": "Duolingo",
+              "what_they_did": "Duo is Dead",
+              "year": "2025"
+            }
+          ],
+          "fits_products_like": "brands with an established mascot",
+          "freshness": "fading",
+          "cringe_risk": "death as the joke; needs a long-running persona we don't have",
+          "source_ids_from_search": [
+            1,
+            3
+          ]
+        },
+        {
+          "name": "Nostalgia POV room",
+          "mechanic": "An eerily perfect, dreamy AI-made room from a past era ('pov: it's 2006 and this is your house'), with the product placed in it as the anachronism or the hero.",
+          "structure_beats": [
+            "a slow dreamy drift through a nostalgic room",
+            "details pile up",
+            "the product appears, the only modern thing or the reason it all works"
+          ],
+          "why_it_works": "Frutiger Aero nostalgia is a 2026 aesthetic meme and suits AI imagery.",
+          "comic_engine": "incongruity",
+          "brand_examples": [],
+          "fits_products_like": "tech, drinks, anything with a design story",
+          "freshness": "current trend",
+          "cringe_risk": "the joke depends on the on-screen POV caption",
+          "source_ids_from_search": [
+            21
+          ]
+        },
+        {
+          "name": "Deliberately low-budget edit",
+          "mechanic": "A chaotic, intentionally cheap-looking edit (crash zooms, bad green screen, stock sound effects) that is self-aware about being an ad.",
+          "structure_beats": [
+            "an awkward amateur-looking open",
+            "chaotic escalation of cheap effects",
+            "a surprisingly sincere product beat"
+          ],
+          "why_it_works": "'Cringe on purpose' reads as authentic; the Polyester Edit trend.",
+          "comic_engine": "deadpan",
+          "brand_examples": [],
+          "fits_products_like": "youthful, playful brands",
+          "freshness": "current trend",
+          "cringe_risk": "contested: deliberate cringe can just be cringe; hard to direct a video model to look 'badly made' well",
+          "source_ids_from_search": [
+            21,
+            26,
+            25
+          ]
+        },
+        {
+          "name": "Absurdist hybrid creature",
+          "mechanic": "Invent an absurd creature fused with the product and give it a grand, ridiculous name, in the brainrot style.",
+          "structure_beats": [
+            "a strange silhouette",
+            "reveal of the product-creature",
+            "it does the product's job"
+          ],
+          "why_it_works": "Italian brainrot absurdism swept TikTok; AI is good at surreal hybrids.",
+          "comic_engine": "incongruity",
+          "brand_examples": [],
+          "fits_products_like": "youth and snack brands",
+          "freshness": "fading",
+          "cringe_risk": "copying existing brainrot characters; nonsense that doesn't sell the benefit",
+          "source_ids_from_search": [
+            21
+          ]
+        },
+        {
+          "name": "Impossible dilemma",
+          "mechanic": "A character sweats over choosing between two options; the product reveals they never had to choose.",
+          "structure_beats": [
+            "two options, the character torn",
+            "the dilemma grows absurdly",
+            "the product is both / the loophole"
+          ],
+          "why_it_works": "The two-buttons template; a clear, readable decision joke.",
+          "comic_engine": "loophole",
+          "brand_examples": [],
+          "fits_products_like": "products that combine two benefits",
+          "freshness": "evergreen",
+          "cringe_risk": "the original template is text-heavy; needs visual options",
+          "source_ids_from_search": [
+            5
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "TikTok Ad Examples: 10 Best Campaigns (2026) - Megadigital",
+          "url": "https://megadigital.ai/en/blog/best-tiktok-ad-examples/"
+        },
+        {
+          "title": "20 Best Social Media Campaigns That Went Viral in 2026 - Webtonic",
+          "url": "https://www.webtonic.io/blog/20-best-social-media-campaigns-examples-that-went-viral-in-2026"
+        },
+        {
+          "title": "Nihilistic penguin - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Nihilistic_penguin"
+        },
+        {
+          "title": "TikTok Memes in 2026: How to Ride Viral Trends - Deeka",
+          "url": "https://deeka.ai/blog/tiktok-memes-marketing-guide-2026"
+        },
+        {
+          "title": "15 Best Meme Marketing Examples from Big Brands in 2026 - Superside",
+          "url": "https://www.superside.com/blog/meme-marketing-examples"
+        },
+        {
+          "title": "Meme Marketing: How Viral Brand Humor Drives Engagement - Hashmeta",
+          "url": "https://hashmeta.com/blog/meme-marketing-how-viral-brand-humor-drives-measurable-engagement/"
+        },
+        {
+          "title": "Meme Marketing: Ultimate Guide + 10 Examples - inBeat",
+          "url": "https://www.inbeat.co/articles/meme-marketing/"
+        },
+        {
+          "title": "Meme Marketing Guide: 9 Examples - Digital Guider",
+          "url": "https://digitalguider.com/blog/meme-marketing/"
+        },
+        {
+          "title": "15 best meme marketing examples from big brands in 2025 - Zemn Design",
+          "url": "https://zemndesign.com/blog/best-meme-marketing-examples-2025"
+        },
+        {
+          "title": "Meme marketing - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Meme_marketing"
+        },
+        {
+          "title": "The Best Super Bowl Commercials of 2026 - Yahoo",
+          "url": "https://www.yahoo.com/entertainment/tv/articles/2026-super-bowl-commercial-teasers-195200493.html"
+        },
+        {
+          "title": "Best Super Bowl 2026 commercials - Tom's Guide",
+          "url": "https://www.tomsguide.com/entertainment/streaming/best-super-bowl-2026-commercials-im-ranking-the-top-ads-so-far"
+        },
+        {
+          "title": "Ranking the best and worst Super Bowl commercials of 2026 - AOL",
+          "url": "https://www.aol.com/news/dinosaurs-tight-ends-toilet-jokes-160722085.html"
+        },
+        {
+          "title": "Agency creatives share their Cannes Lions 2026 predictions - Famous Campaigns",
+          "url": "https://www.famouscampaigns.com/2026/06/agency-creatives-share-their-cannes-lions-2026-predictions/"
+        },
+        {
+          "title": "Cannes Lions Winners: Claude, Suncorp, Idomed - Ad Age",
+          "url": "https://adage.com/events-awards/cannes-lions/aa-grand-prix-2026-friday-winners/"
+        },
+        {
+          "title": "Cannes Lions 2026 final winners; Mother London wins Film Grand Prix - MediaNews4U",
+          "url": "https://www.medianews4u.com/cannes-lions-2026-announces-final-winners-kenya-secures-historic-first-grand-prix-mother-london-wins-film-grand-prix/"
+        },
+        {
+          "title": "Cannes Lions Winners 2026 - Brand Innovators",
+          "url": "https://brand-innovators.com/cannes-lions-winners-2026/"
+        },
+        {
+          "title": "Why Some Brands Shouldn't Touch Memes - ZoomSphere",
+          "url": "https://www.zoomsphere.com/blog/why-some-brands-shouldnt-touch-memes"
+        },
+        {
+          "title": "The Problem With Brands Chasing Memes - HackerNoon",
+          "url": "https://hackernoon.com/the-problem-with-brands-chasing-memes"
+        },
+        {
+          "title": "The Top 5 Biggest Campaign Flops of 2025 - Creativepool",
+          "url": "https://creativepool.com/magazine/features/the-top-5-biggest-campaign-flops-of-2025.34051"
+        },
+        {
+          "title": "When Brands Try Too Hard: Meme Appropriation and Cringe Perception - Social Prism",
+          "url": "https://www.socialprism.pk/index.php/socialprism/article/view/242"
+        },
+        {
+          "title": "TikTok trends 2026: what Gen Z wants - ContentGrip",
+          "url": "https://www.contentgrip.com/tiktok-trends-gen-z-marketing-guide/"
+        },
+        {
+          "title": "Trending TikTok memes (November 2026) - SocialBee",
+          "url": "https://socialbee.com/blog/trending-tiktok-memes/"
+        },
+        {
+          "title": "Top Trending Memes on Social Media (November 2026) - NapoleonCat",
+          "url": "https://napoleoncat.com/blog/trending-memes/"
+        },
+        {
+          "title": "Meme Marketing: What's Working and What's Getting Brands Sued - Medium",
+          "url": "https://medium.com/@raskitataylor/meme-marketing-whats-working-and-what-s-getting-brands-sued-6b94c2693110"
+        },
+        {
+          "title": "Have Brand Memes Become Cringe? - Malikah Maryam",
+          "url": "https://malikahmaryam.substack.com/p/have-brand-memes-become-cringe"
+        },
+        {
+          "title": "Cringe Marketing: Why Brands Are Embracing Weird Strategies - ZoomSphere",
+          "url": "https://www.zoomsphere.com/blog/cringe-marketing-why-brands-are-embracing-weird-unhinged-strategies-in-2025"
+        }
+      ],
+      "raw": "",
+      "error": null,
+      "duration_ms": 0,
+      "ids_given": true
+    }
+  ],
+  "curate": {
+    "raw": "```json\n{\n  \"formats\": [\n    {\n      \"name\": \"Expectation vs reality\",\n      \"mechanic\": \"Show the idealised version of a moment, then the honest messy version; the product is what closes the gap (or is the one thing that matches the expectation).\",\n      \"structure_beats\": [\n        \"The glossy expectation\",\n        \"Hard cut to the messy reality\",\n        \"The product makes reality match, or is the only thing that did\"\n      ],\n      \"why_it_works\": \"Instantly relatable; viewers tag friends who live the 'reality' half.\",\n      \"comic_engine\": \"incongruity\",\n      \"fits_products_like\": \"Anything with a promise people usually find disappointing (coffee at home, meeting notes, gym kit).\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: A person imagining a perfect, sun-drenched picnic. Shot 2: Hard cut to the person sitting in a living room fort during a rainstorm. Shot 3: They take a bite of the product and smile. VO: 'At least the flavor lived up to the hype.'\",\n      \"example_for_a_neutral_product\": \"A person expects a professional home-office setup but is actually working from a laundry basket; the ergonomic mouse is the only thing that looks professional.\",\n      \"avoid\": \"Mocking the person's home, body, or lifestyle; keep the joke on the situation.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"various\",\n          \"what_they_did\": \"two-panel expectation vs reality posts\",\n          \"year\": \"evergreen\"\n        }\n      ],\n      \"source_ids\": [\n        7,\n        4\n      ]\n    },\n    {\n      \"name\": \"Genre parody\",\n      \"mechanic\": \"Stage a mundane product moment with the full grammar of an over-the-top genre (telenovela, sitcom, nature documentary), played straight.\",\n      \"structure_beats\": [\n        \"Genre signals in the first second (lighting, music, camera angles)\",\n        \"Melodrama escalates around a trivial product moment\",\n        \"The product delivers the genre's climax\"\n      ],\n      \"why_it_works\": \"Recognisable genre + trivial stakes = incongruity; strong at the 2026 Super Bowl.\",\n      \"comic_engine\": \"incongruity\",\n      \"fits_products_like\": \"Everyday consumer products with small daily dramas.\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: Extreme close-up of a character gasping in dramatic Telenovela lighting. Shot 2: Slow-motion shot of a hand reaching for the last snack. Shot 3: The character holds the product victoriously as a fake title card appears. VO: 'The drama you actually want.'\",\n      \"example_for_a_neutral_product\": \"A nature documentary style VO tracks a 'wild' vacuum cleaner 'hunting' dust bunnies under a sofa.\",\n      \"avoid\": \"Using real celebrities or licensed music; the AI must generate the 'vibe' of the genre through lighting and framing.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"e.l.f.\",\n          \"what_they_did\": \"telenovela parody\",\n          \"year\": \"2026\"\n        },\n        {\n          \"brand\": \"Dunkin'\",\n          \"what_they_did\": \"90s sitcom reunion parody\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        10,\n        11,\n        12\n      ]\n    },\n    {\n      \"name\": \"Absurd proof test\",\n      \"mechanic\": \"Prove a product claim with a ridiculously over-committed test or expedition, documented with total seriousness.\",\n      \"structure_beats\": [\n        \"A sober, scientific claim\",\n        \"An absurdly extreme test, treated as a serious experiment\",\n        \"The product survives; deadpan result\"\n      ],\n      \"why_it_works\": \"Demonstration plus spectacle; taps into the 'extreme testing' trend.\",\n      \"comic_engine\": \"exaggeration\",\n      \"fits_products_like\": \"Durable or performance products.\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: A scientist in a lab coat points at a sturdy water bottle. Shot 2: The bottle is strapped to a rocket. Shot 3: The bottle is recovered from a crater, perfectly intact. VO: 'Tested for every possible commute.'\",\n      \"example_for_a_neutral_product\": \"Testing a 'non-stick' pan by trying to cook a giant marshmallow in the middle of a volcano.\",\n      \"avoid\": \"Dangerous stunts involving people or mocking specific groups of believers; keep the focus on the object.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"Columbia Sportswear\",\n          \"what_they_did\": \"Expedition Impossible: gear tested against flat-earth logic\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        13,\n        14,\n        16\n      ]\n    },\n    {\n      \"name\": \"Anxiety snowball\",\n      \"mechanic\": \"One mildly unsettling thought snowballs into a full spiral in seconds; the product stops the spiral cold.\",\n      \"structure_beats\": [\n        \"A tiny, everyday worry\",\n        \"Rapid escalation through ever-bigger imagined consequences\",\n        \"Hard stop: product, calm, silence\"\n      ],\n      \"why_it_works\": \"Everyone recognises overthinking; the sudden stop is the laugh.\",\n      \"comic_engine\": \"escalation\",\n      \"fits_products_like\": \"Products that remove a worry (reliable gear, organization tools).\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: Close-up of a person looking at a single unorganized email. Shot 2: Rapid-fire montage of a messy office, a 'Closed' sign, and a person living in a cardboard box. Shot 3: The person clicks the product; the screen turns white and peaceful. VO: 'Stop the spiral before it starts.'\",\n      \"example_for_a_neutral_product\": \"A person worries they forgot to lock the door, imagines a raccoon moving in and starting a family, then uses a smart-lock app to see it's closed.\",\n      \"avoid\": \"Trivialising real mental health disorders; keep the 'worries' to light, everyday inconveniences.\",\n      \"brand_examples\": [],\n      \"source_ids\": [\n        21\n      ]\n    },\n    {\n      \"name\": \"Walking away from it all\",\n      \"mechanic\": \"A lone figure calmly turns away from the crowd and walks off towards something absurdly far away, played completely straight.\",\n      \"structure_beats\": [\n        \"The busy crowd or routine\",\n        \"One character stops and turns away\",\n        \"The long, dignified walk, revealed to be towards the product\"\n      ],\n      \"why_it_works\": \"Taps 2026 burnout/opt-out mood; deadpan dignity is funny.\",\n      \"comic_engine\": \"deadpan\",\n      \"fits_products_like\": \"Escape, break or treat products (coffee, travel, snacks).\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: A chaotic, fast-moving office environment. Shot 2: A character puts down their pen and walks out the door. Shot 3: A wide shot of the character walking across a vast, beautiful salt flat toward a single chair and the product. VO: 'Sometimes, you just need to go.'\",\n      \"example_for_a_neutral_product\": \"A person at a loud party quietly turns and walks into the woods just to find a quiet spot to use a high-quality pair of headphones.\",\n      \"avoid\": \"Using the original 'nihilistic penguin' documentary footage; rebuild with original AI characters.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"BMW, Lidl\",\n          \"what_they_did\": \"reported adopting the nihilistic penguin meme\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        2,\n        3\n      ]\n    },\n    {\n      \"name\": \"Category-cliché deadpan\",\n      \"mechanic\": \"Deadpan send-up of how a whole category usually advertises, then the product simply does the real thing.\",\n      \"structure_beats\": [\n        \"The familiar overblown category ad (e.g., epic music, slow-mo)\",\n        \"The montage collapses or stops abruptly\",\n        \"The product's plain, real benefit\"\n      ],\n      \"why_it_works\": \"Viewers are tired of category clichés; honesty feels refreshing.\",\n      \"comic_engine\": \"deadpan\",\n      \"fits_products_like\": \"Challengers in categories full of hype (tech, wellness, sportswear).\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: High-intensity slow-mo of a runner in a thunderstorm. Shot 2: The music cuts to silence as the runner stops to check their watch. Shot 3: They just walk home because the product already finished the task. VO: 'It’s just a really good app. No destiny required.'\",\n      \"example_for_a_neutral_product\": \"A perfume-style ad with a model whispering nonsense in a desert, interrupted by the model asking where the actual product is because they're thirsty.\",\n      \"avoid\": \"Naming or showing specific competitors; becoming smug or mean-spirited.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"Claude (Mother London)\",\n          \"what_they_did\": \"dry humour mocking overblown AI-ad promises\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        13,\n        14,\n        15\n      ]\n    },\n    {\n      \"name\": \"Fake review trope\",\n      \"mechanic\": \"Dramatise an over-the-top customer review literally, with the product at the centre.\",\n      \"structure_beats\": [\n        \"A review line read aloud by VO\",\n        \"The life-changing claim acted out literally and absurdly\",\n        \"The product shown as the honest reason\"\n      ],\n      \"why_it_works\": \"Everyone knows review-speak; making it literal is the joke.\",\n      \"comic_engine\": \"loophole\",\n      \"fits_products_like\": \"Products people review a lot (furniture, apps, kitchen gear).\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: A person sitting on a new sofa. Shot 2: The sofa begins to float through a field of flowers. Shot 3: The person is napping peacefully in the clouds. VO: 'User Dave said it felt like floating, so we took him literally.'\",\n      \"example_for_a_neutral_product\": \"A review says a blender 'is a beast,' so the video shows a blender with tiny tiger paws and a roar sound effect.\",\n      \"avoid\": \"Making the reviews look like real 'fake' testimonials; keep the visuals clearly surreal/comedic.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"IKEA\",\n          \"what_they_did\": \"mattress campaign using the fake-review trope\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        13\n      ]\n    },\n    {\n      \"name\": \"Built from the product\",\n      \"mechanic\": \"Something big and unexpected turns out to be made entirely of the product.\",\n      \"structure_beats\": [\n        \"A familiar thing seen normally\",\n        \"A detail gives it away\",\n        \"Reveal: it's all the product\"\n      ],\n      \"why_it_works\": \"Visual 'wow' factor and reveal-based humor.\",\n      \"comic_engine\": \"exaggeration\",\n      \"fits_products_like\": \"Products with a distinctive shape or packaging.\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: A majestic mountain range. Shot 2: Zoom in to see the 'rocks' have the product's texture. Shot 3: A hiker reaches the top and pulls a real product out of the ground. VO: 'A mountain of flavor in every bite.'\",\n      \"example_for_a_neutral_product\": \"A luxury car is revealed to be constructed entirely out of stacked bars of soap.\",\n      \"avoid\": \"Relying on real people's faces; focus on the scale and the material reveal.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"Pringles\",\n          \"what_they_did\": \"a boyfriend built out of Pringles\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        11,\n        12\n      ]\n    },\n    {\n      \"name\": \"The product performs\",\n      \"mechanic\": \"The product earnestly performs or acts with total commitment, as if it were the star.\",\n      \"structure_beats\": [\n        \"An ordinary product shot\",\n        \"The product starts 'performing' (moving, dancing, wobbling)\",\n        \"A committed finale\"\n      ],\n      \"why_it_works\": \"Absurd commitment; gives the product a 'personality' without dialogue.\",\n      \"comic_engine\": \"incongruity\",\n      \"fits_products_like\": \"Food, drink, objects with character.\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: A bottle of juice on a stage with a curtain. Shot 2: The bottle 'bows' as a spotlight hits it. Shot 3: The bottle wobbles rhythmically to a drumbeat. VO: 'The main character of your lunch break.'\",\n      \"example_for_a_neutral_product\": \"A pair of sneakers 'dancing' in sync on a treadmill.\",\n      \"avoid\": \"Lip-synced singing or licensed songs; use original sound effects or instrumental beats.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"Hellmann's\",\n          \"what_they_did\": \"singing bologna song parody\",\n          \"year\": \"2026\"\n        }\n      ],\n      \"source_ids\": [\n        10,\n        12\n      ]\n    },\n    {\n      \"name\": \"Impossible dilemma\",\n      \"mechanic\": \"A character sweats over choosing between two options; the product reveals they never had to choose.\",\n      \"structure_beats\": [\n        \"Two options presented visually, the character torn\",\n        \"The dilemma grows absurdly tense\",\n        \"The product is both / the loophole\"\n      ],\n      \"why_it_works\": \"Based on the 'two buttons' template; a clear, readable decision joke.\",\n      \"comic_engine\": \"loophole\",\n      \"fits_products_like\": \"Products that combine two benefits (e.g., healthy and tasty).\",\n      \"freshness\": \"evergreen\",\n      \"video_build\": \"Shot 1: A character looks at two giant buttons: 'Save Money' and 'Have Fun'. Shot 2: Close-up of sweat dripping as they hover over both. Shot 3: They place the product on both buttons at once. VO: 'Why choose?'\",\n      \"example_for_a_neutral_product\": \"A person can't decide between 'Stay in Bed' and 'See the World,' so they use a travel app while tucked under a duvet.\",\n      \"avoid\": \"Using the original 'two buttons' cartoon; rebuild with original characters and physical buttons.\",\n      \"source_ids\": [\n        5\n      ]\n    },\n    {\n      \"name\": \"Nostalgia POV room\",\n      \"mechanic\": \"An eerily perfect, dreamy AI-made room from a past era, with the product placed in it as the hero.\",\n      \"structure_beats\": [\n        \"A slow dreamy drift through a nostalgic room (e.g., 90s/00s)\",\n        \"Nostalgic details pile up\",\n        \"The product appears as the only modern thing that fits the 'vibe'\"\n      ],\n      \"why_it_works\": \"Aesthetic-driven; suits AI imagery perfectly.\",\n      \"comic_engine\": \"incongruity\",\n      \"fits_products_like\": \"Tech, drinks, anything with a design story.\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: A slow pan across a 2004 bedroom with neon lights and inflatable chairs. Shot 2: Focus on a chunky transparent computer. Shot 3: The modern product is sitting on the desk, looking perfectly at home. VO: 'The future called. It wants its [Product] back.'\",\n      \"example_for_a_neutral_product\": \"A 1970s 'futuristic' lounge where the only thing that isn't orange is the sleek new product.\",\n      \"avoid\": \"Relying on on-screen text to explain the era; let the AI visuals and VO carry the nostalgia.\",\n      \"brand_examples\": [],\n      \"source_ids\": [\n        21\n      ]\n    },\n    {\n      \"name\": \"Absurdist hybrid creature\",\n      \"mechanic\": \"Invent an absurd creature fused with the product, in the 'brainrot' style of surreal humor.\",\n      \"structure_beats\": [\n        \"A strange silhouette or 'egg'\",\n        \"Reveal of the product-creature (e.g., a puppy with product packaging)\",\n        \"It does the product's job in a cute way\"\n      ],\n      \"why_it_works\": \"Surrealism is highly engaging for younger audiences; AI is excellent at hybrids.\",\n      \"comic_engine\": \"incongruity\",\n      \"fits_products_like\": \"Youth and snack brands.\",\n      \"freshness\": \"fading\",\n      \"video_build\": \"Shot 1: A mysterious nest in a kitchen. Shot 2: It hatches into a creature that is half-kitten, half-soda-can. Shot 3: The creature 'purrs' (fizzes) happily. VO: 'The most refreshing friend you'll ever have.'\",\n      \"example_for_a_neutral_product\": \"A 'Toaster-Turtle' that slowly crawls across a counter delivering warm toast.\",\n      \"avoid\": \"Copying existing 'brainrot' characters (like Skibidi); keep it original and product-focused.\",\n      \"brand_examples\": [],\n      \"source_ids\": [\n        21\n      ]\n    },\n    {\n      \"name\": \"POV skit\",\n      \"mechanic\": \"The camera IS the viewer in an exaggerated everyday situation, so the joke happens to 'you'.\",\n      \"structure_beats\": [\n        \"First-person view drops you into a familiar situation\",\n        \"The situation escalates absurdly\",\n        \"The product resolves it\"\n      ],\n      \"why_it_works\": \"Self-recognition; creates an immediate connection with the viewer.\",\n      \"comic_engine\": \"exaggeration\",\n      \"fits_products_like\": \"Products used in a specific recurring moment.\",\n      \"freshness\": \"current trend\",\n      \"video_build\": \"Shot 1: POV of a person looking at a mountain of laundry. Shot 2: The laundry pile starts to grow and roar like a monster. Shot 3: A hand holds up the product, and the pile shrinks instantly. VO: 'POV: You finally won the weekend.'\",\n      \"example_for_a_neutral_product\": \"POV of someone trying to find their keys in a bottomless bag that contains a whole bicycle and a fridge.\",\n      \"avoid\": \"Using Gen Z slang in the VO which can feel 'cringe'; keep the voice-over natural and helpful.\",\n      \"brand_examples\": [\n        {\n          \"brand\": \"Netflix\",\n          \"what_they_did\": \"POV meme format for a new-season launch\",\n          \"year\": \"2025\"\n        }\n      ],\n      \"source_ids\": [\n        3,\n        21,\n        8\n      ]\n    }\n  ],\n  \"rejected\": [\n    {\n      \"name\": \"Loyalty swap (distracted glance)\",\n      \"reason\": \"Joke depends on a specific real person's face/stock photo (Distracted Boyfriend) and relationship jealousy can read as mean or insulting.\"\n    },\n    {\n      \"name\": \"Mascot fake death stunt\",\n      \"reason\": \"Breaks rules against using tragedy/death as humor and cruelty; requires a long-running mascot persona.\"\n    },\n    {\n      \"name\": \"Deliberately low-budget edit\",\n      \"reason\": \"Hard to execute with AI pipeline without looking like a technical failure; 'cringe' humor is high-risk for brand safety.\"\n    }\n  ]\n}\n```"
+  },
+  "research_file": "out/meme_research.json",
+  "finished_at": "2026-11-28T14:51:18.467919+00:00"
+}

@@ -146,3 +146,40 @@ def mode_judge_guidance() -> str:
         if avb:
             parts += ["A vs B:", avb.group(1).strip()]
     return "\n".join(parts)
+
+
+# ---- meme library (taste_miner/out/meme_library.json, built by taste_miner/meme_miner.py) --------------------------
+# Brand-safe meme FORMATS found with Gemini + Google Search. Only comedy batches get them: a few per batch, so
+# different batches lean on different jokes. Missing file -> nothing changes.
+
+
+def load_memes() -> list[dict]:
+    f = KB_DIR / "meme_library.json"
+    if not f.is_file():
+        return []
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    return [m for m in data.get("formats", []) if isinstance(m, dict) and m.get("name") and m.get("mechanic")]
+
+
+def meme_block(rng, k: int | None = None) -> tuple[str, list[str]]:
+    """A few meme formats as inspiration for a comedy batch. Returns (text, names); ("", []) if there's no library.
+    NOSLOP_MEMES_PER_BATCH sets how many (default 3; 0 turns memes off)."""
+    k = int(os.environ.get("NOSLOP_MEMES_PER_BATCH", "3")) if k is None else k
+    memes = load_memes()
+    if not memes or k <= 0:
+        return "", []
+    picks = rng.sample(memes, k=min(k, len(memes)))
+    lines = ["Meme formats you MAY build the joke on (team research, brand-safe; optional - use at most one, only "
+             "if it fits the product's real benefit). Use the mechanic, never the meme itself: no original images, "
+             "footage, sounds, catchphrases tied to real people, or real people. Rebuild it with original characters "
+             "and make the product cause or resolve the joke. Keep it kind: no insults, no punching down."]
+    for m in picks:
+        beats = " -> ".join(m.get("structure_beats") or [])
+        lines.append(f"- {m['name']} ({m.get('comic_engine', '')}): {m['mechanic']}"
+                     + (f" Beats: {beats}." if beats else "")
+                     + (f" Build: {m['video_build']}" if m.get("video_build") else "")
+                     + (f" Avoid: {m['avoid']}" if m.get("avoid") else ""))
+    return "\n".join(lines) + "\n", [m["name"] for m in picks]

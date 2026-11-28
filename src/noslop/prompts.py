@@ -448,6 +448,9 @@ async def generate_prompts(
             f"Ad mode for this batch: {mode['title'].upper()} (from our research - every ad in this batch uses this "
             f"mode; fill its template before writing shots, an empty or vague field means the idea isn't ready):\n"
             f"{mode['text']}\n{knowledge.MODE_PIPELINE_NOTES}\n" if mode else "")
+        # comedy batches also get a few brand-safe meme formats (taste_miner/meme_miner.py), if the library exists
+        meme_text, meme_names = knowledge.meme_block(rng) if mode and mode["key"] == "comedy" else ("", [])
+        mode_block += meme_text
         mode_fields = (
             f'  "mode": "{mode["key"]}",\n'
             f'  "mode_plan": the mode\'s fill-in template as an object (every field, one short phrase each; '
@@ -465,7 +468,7 @@ async def generate_prompts(
             f"generate-prompts-batch-{i + 1}",
             model=model or llm.DEFAULT_MODEL,
             inputs={"mode": mode["key"] if mode else None, "lens": lens, "lens_kind": lens_kind, "wildcard": wildcard,
-                    "n": size, "shots": shots,
+                    "n": size, "shots": shots, "memes": meme_names,
                     "has_insights": bool(insights), "craft_guide": bool(guide)},
             prompt=user,
         ) as st:
