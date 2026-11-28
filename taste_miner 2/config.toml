@@ -1,0 +1,34 @@
+# What to study. Mix *promo* content (close to the task) with *non-ad* content that
+# people chose to watch (where the fresh moves are). Edit freely.
+
+[youtube]
+queries = [
+  "brand film short",
+  "creative ad campaign",
+  "product launch video",
+  "kinetic typography ad",
+  "charity campaign video",
+  "app promo video",
+  "event promo trailer",
+  "explainer video animation",
+  "museum campaign video",
+  "funny commercial 2025",
+]
+per_query = 50          # 1 search call (100 quota units) per 50 results
+within_days = 730
+duration = "short"      # short (<4 min) | medium | any
+
+[reddit]
+subreddits = ["videos", "advertising", "commercials", "motiondesign", "Filmmakers", "InternetIsBeautiful"]
+timeframe = "year"      # hour | day | week | month | year | all
+per_sub = 100
+
+[manual]
+url_file = "urls.txt"   # one URL per line: award winners, ads the team loves
+
+[scoring]
+hit_frac = 0.3
+baseline_frac = 0.3
+
+[analysis]
+workers = 6
