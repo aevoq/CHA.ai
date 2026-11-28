@@ -87,7 +87,7 @@ pre{margin:8px 0 4px;padding:10px 12px;background:rgba(0,0,0,.35);border:1px sol
   <div class="right">
     <span class="crumb" id="updated"></span>
     <a class="btn" id="raw" target="_blank">RAW JSON</a>
-    <a class="btn" href="/">← APP</a>
+    <a class="btn" href="/" id="back">← APP</a>
   </div>
 </header>
 <main>
@@ -108,6 +108,7 @@ const SRC = params.get('job') ? `/api/jobs/${encodeURIComponent(params.get('job'
           : params.get('path') ? `/api/file?path=${encodeURIComponent(params.get('path'))}` : null;
 const JOB = params.get('job');
 $('raw').href = SRC || '#';
+if (JOB) { $('back').href = '/?job=' + encodeURIComponent(JOB); $('back').textContent = '← BACK TO RUN'; }
 
 const PHASES = [
   ['read', 'Read', /^(product-reference|load-insights|brief-read|reuse-prompts)/],

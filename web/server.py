@@ -462,6 +462,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(WEB / "trace.html")
         if parts == ["api", "config"]:
             return self._json({"demo": DEMO, "cmd": " ".join(CMD), "stages": STAGES})
+        if parts == ["api", "jobs"]:  # every job this server has run, newest first (for "Recent runs")
+            with LOCK:
+                jobs = sorted(JOBS.values(), key=lambda j: j.get("started") or 0, reverse=True)
+            return self._json([public(j) for j in jobs])
         if parts == ["api", "library"]:
             return self._json(library())
         if parts == ["api", "briefs"]:

@@ -32,6 +32,7 @@ TESSERACT_DEMO=1 python3 web/server.py
   - Filters by stage (read, write, judge, render, finish) and a text search.
   - Traces written before start times were recorded show exact durations only, never invented timings.
   - Deep links: `/trace?job=<id>`, `/trace?path=outputs/<brief>/traces.json`, `&step=step-12`.
+- **Getting back to a run:** every run has its own link, `/?job=<id>`. The trace page's **← BACK TO RUN** goes there, the app remembers your last run across reloads, and the composer lists **Recent runs**. Click a running one to follow it live, or a finished one to see its ad. Jobs live in the server's memory, so restarting `server.py` forgets them; the outputs stay in the library.
 - **Library:** every `outputs/*/final.mp4`, click to play.
 - **The tesseract itself:** drag to rotate, scroll to rotate through the 4th dimension, double-click to split it into its 8 cubes.
 

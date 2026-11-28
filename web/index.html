@@ -112,6 +112,9 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 .lib video{width:100%;aspect-ratio:9/16;object-fit:cover;display:block;pointer-events:none}
 .lib .cap{font-size:12px;color:var(--muted);padding:8px 10px;background:var(--panel)}
 .lib .cap a.tr{color:var(--accent);text-decoration:none}
+.recent{margin-top:12px}.recent .rlab{font:600 10px var(--mono);letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.recent .chip .st{opacity:.7;margin-left:6px}.recent .chip.running{border-color:var(--ok);color:var(--ok)}
+.hidden{display:none!important}
 .empty{color:var(--muted);font-size:13px}
 /* ---- focus mode: generation takes the whole screen ---- */
 body.focus{overflow:hidden}
@@ -208,6 +211,7 @@ body.focus .hud{display:block}
       </div>
       <div class="files" id="files"></div>
       <div class="samples" id="samples"></div>
+      <div class="recent hidden" id="recentWrap"><div class="rlab">Recent runs</div><div class="samples" id="recent"></div></div>
 
       <label for="title">Brand or product</label>
       <input type="text" id="title" placeholder="e.g. Granola">
@@ -554,6 +558,40 @@ for (const f of FOLLOW_IDEAS) {
 }
 loadLibrary();
 
+/* ---- reconnect to a job: /?job=<id>, the last job (kept across reloads), or the Recent runs list ---- */
+function remember(id){
+  try { localStorage.setItem('tess.job', id); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.set('job', id); history.replaceState(null, '', u);
+}
+function forget(){
+  try { localStorage.removeItem('tess.job'); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.delete('job'); history.replaceState(null, '', u);
+}
+async function attach(id){
+  const r = await fetch('/api/jobs/' + encodeURIComponent(id));
+  if (!r.ok) { forget(); loadRecent(); return false; }   // server restarted: jobs live in its memory
+  const s = await r.json();
+  job = s; if (!versions.some(v => v.id === s.id)) versions = [{ id: s.id, label: 'v1' }];
+  remember(s.id); showRunning(s); listen(s.id);         // replays the log and thoughts, then follows live
+  return true;
+}
+async function loadRecent(){
+  let list = [];
+  try { list = await (await fetch('/api/jobs')).json(); } catch (e) {}
+  const box = $('recent'); box.innerHTML = '';
+  $('recentWrap').classList.toggle('hidden', !list.length);
+  for (const j of list.slice(0, 8)) {
+    const c = el('span', 'chip' + (j.status === 'running' ? ' running' : ''), j.title || j.id);
+    c.append(el('span', 'st', j.status === 'running' ? '● running' : j.status === 'done' ? '✓ done' : '✕ ' + j.status));
+    c.title = 'Open this run'; c.onclick = () => attach(j.id);
+    box.append(c);
+  }
+}
+(async () => {
+  const want = new URLSearchParams(location.search).get('job') || (() => { try { return localStorage.getItem('tess.job'); } catch (e) { return null; } })();
+  if (!(want && await attach(want))) loadRecent();
+})();
+
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function opts(){ return { model: $('model').value, quality: $('quality').value, shots: +$('shots').value,
   topk: +$('topk').value, budget: +$('budget').value, skipVideo: $('skipVideo').checked }; }
@@ -626,7 +664,7 @@ async function start(body, isFollow){
   job = j; if (!isFollow) versions = [];
   versions.push({ id: j.id, label: isFollow ? 'v' + (versions.length + 1) + ' · ' + body.followups[0].slice(0, 28) : 'v1' });
   $('follow').value = '';
-  showRunning(j); listen(j.id); $('liveTrace').href = `/trace?job=${encodeURIComponent(j.id)}`;
+  showRunning(j); listen(j.id); remember(j.id);
 }
 
 function showRunning(j){
@@ -636,7 +674,8 @@ function showRunning(j){
   $('log').textContent = ''; renderStages(j);
   document.body.classList.add('focus'); window.scrollTo({ top: 0 });
   Tess.generate();
-  const t0 = Date.now(); clearInterval(timer);
+  const t0 = j.started ? j.started * 1000 : Date.now(); clearInterval(timer);
+  $('liveTrace').href = `/trace?job=${encodeURIComponent(j.id)}`;
   timer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $('elapsed').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }, 500);
 }
 
@@ -754,6 +793,7 @@ $('closeResult').onclick = () => { $('stage').classList.remove('showing'); $('vi
 $('again').onclick = reset;
 $('cancel').onclick = async () => { if (job) await fetch(`/api/jobs/${job.id}/cancel`, { method: 'POST' }); };
 function reset(){
+  forget(); loadRecent();
   document.body.classList.remove('focus');
   if (es) es.close(); clearInterval(timer); $('elapsed').textContent = '';
   $('progress').classList.add('hidden'); $('done').classList.add('hidden'); $('composer').classList.remove('hidden');
