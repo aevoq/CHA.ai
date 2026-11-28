@@ -1,0 +1,66 @@
+"""Shared data types passed between pipeline stages.
+
+These are the contract between the harness and the pluggable parts
+(prompt judge, video judge, scraper insights). Keep them stable.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import BaseModel, Field
+
+
+class Brief(BaseModel):
+    slug: str  # e.g. "01-ep-133", derived from the file name
+    path: str
+    title: str
+    text: str  # full markdown of the brief
+
+
+class PromptCandidate(BaseModel):
+    id: str  # e.g. "p07"
+    lens: str  # the creative angle this prompt was generated under
+    concept: str  # one-line idea, human readable
+    prompt: str  # the actual text-to-video prompt (assembled from `scene`)
+    scene: dict[str, str] = {}  # S.C.E.N.E. fields: subject, context, event, nuance, exclusions, audio, final_frame
+    duration_s: int = Field(ge=3, le=15)
+    aspect_ratio: str = "16:9"
+    rationale: str = ""  # why this should engage the viewer
+
+
+class PromptScore(BaseModel):
+    prompt_id: str
+    score: float  # higher is better; scale is up to the judge
+    breakdown: dict[str, float] = {}
+    notes: str = ""
+
+
+class VideoResult(BaseModel):
+    id: str  # e.g. "p07__kling-v4"
+    prompt_id: str
+    model_key: str
+    endpoint: str
+    arguments: dict
+    ok: bool
+    video_url: str | None = None
+    local_path: str | None = None
+    error: str | None = None
+    duration_ms: int = 0
+
+
+class VideoScore(BaseModel):
+    video_id: str
+    score: float
+    breakdown: dict[str, float] = {}
+    notes: str = ""
+
+
+def load_brief(path: str | Path) -> Brief:
+    p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    title = next(
+        (line.lstrip("# ").strip() for line in text.splitlines() if line.startswith("#")),
+        p.stem,
+    )
+    return Brief(slug=p.stem, path=str(p), title=title, text=text)

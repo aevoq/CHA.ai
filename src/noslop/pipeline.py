@@ -1,0 +1,241 @@
+"""brief -> N prompts -> prompt judge -> top-k -> videos on M models -> video judge -> final.mp4 + traces.json"""
+
+from __future__ import annotations
+
+import json
+import random
+import shutil
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from . import llm
+from .judges import PromptJudge, VideoJudge
+from .product_image import find_product_ref
+from .prompts import generate_prompts, load_concept_history, load_insights, save_concept_history
+from .trace import Tracer
+from .types import Brief, PromptCandidate, PromptScore
+from .video import VideoModel, estimate_cost, render_all
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass
+class RunConfig:
+    n_prompts: int = 50
+    top_k: int = 10
+    max_per_lens: int = 3
+    models: list[VideoModel] = field(default_factory=list)
+    skip_video: bool = False
+    quality: str = "draft"
+    budget: float = 15.0  # hard cap on estimated video spend per run, USD
+    concurrency: int = 8
+    seed: int | None = None
+    llm_model: str | None = None
+    use_product_ref: bool = True
+    product_image: Path | None = None  # override the scraped photo
+    refresh_product: bool = False
+    use_history: bool = True
+    from_run: Path | None = None  # reuse prompts/scores from an earlier run dir
+    prompt_ids: list[str] = field(default_factory=list)  # with from_run: render exactly these
+    insights_dir: Path = REPO_ROOT / "insights"
+    extra_insights: list[Path] = field(default_factory=list)
+    outputs_dir: Path = REPO_ROOT / "outputs"
+
+
+def _rel(p: Path) -> str:
+    """Repo-relative path for traces (as the submission expects), absolute if outside the repo."""
+    try:
+        return str(p.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(p)
+
+
+def _llm_cost(tracer: Tracer) -> float:
+    total = 0.0
+    for s in tracer.doc["steps"]:
+        for tc in s.get("tool_calls", []):
+            usage = (tc.get("result") or {}).get("usage") or {}
+            if isinstance(usage, dict) and isinstance(usage.get("cost"), (int, float)):
+                total += usage["cost"]
+    return total
+
+
+def _record_spend(outputs_dir: Path, run_id: str, slug: str, tracer: Tracer, video_usd: float) -> None:
+    """Append to outputs/spend.jsonl so the team can see total fal spend across runs."""
+    llm_usd = _llm_cost(tracer)
+    row = {"run_id": run_id, "brief": slug, "llm_usd": round(llm_usd, 4), "video_usd_est": round(video_usd, 2)}
+    with (outputs_dir / "spend.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row) + "\n")
+    tracer.doc["spend"] = row
+    tracer.flush()
+    print(f"   spend this run: llm ${llm_usd:.2f} + video ${video_usd:.2f}; total so far ${total_spent(outputs_dir):.2f}")
+
+
+def total_spent(outputs_dir: Path) -> float:
+    f = outputs_dir / "spend.jsonl"
+    if not f.is_file():
+        return 0.0
+    rows = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return sum(r.get("llm_usd", 0) + r.get("video_usd_est", 0) for r in rows)
+
+
+def _dump(path: Path, obj) -> None:
+    path.write_text(json.dumps(obj, indent=2, default=lambda o: o.model_dump()), encoding="utf-8")
+
+
+def shortlist(
+    candidates: list[PromptCandidate], scores: list[PromptScore], top_k: int, max_per_lens: int
+) -> list[PromptCandidate]:
+    """Top-k by score, capped per creative lens so the shortlist stays diverse."""
+    by_id = {s.prompt_id: s for s in scores}
+    ranked = sorted((c for c in candidates if c.id in by_id), key=lambda c: by_id[c.id].score, reverse=True)
+    picked, per_lens = [], Counter()
+    for c in ranked:
+        if per_lens[c.lens] < max_per_lens:
+            picked.append(c)
+            per_lens[c.lens] += 1
+        if len(picked) == top_k:
+            return picked
+    for c in ranked:  # cap left us short: backfill by score
+        if c not in picked:
+            picked.append(c)
+        if len(picked) == top_k:
+            break
+    return picked
+
+
+async def run(brief: Brief, cfg: RunConfig, prompt_judge: PromptJudge, video_judge: VideoJudge) -> Path | None:
+    seed = cfg.seed if cfg.seed is not None else random.randrange(2**31)
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    brief_dir = cfg.outputs_dir / brief.slug
+    run_dir = brief_dir / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    tracer = Tracer(brief.path, run_dir / "traces.json")
+    tracer.doc["config"] = {
+        "run_id": run_id,
+        "seed": seed,
+        "n_prompts": cfg.n_prompts,
+        "top_k": cfg.top_k,
+        "max_per_lens": cfg.max_per_lens,
+        "video_models": [m.endpoint for m in cfg.models],
+        "quality": cfg.quality,
+        "budget_usd": cfg.budget,
+        "llm_model": cfg.llm_model or llm.DEFAULT_MODEL,
+        "prompt_judge": type(prompt_judge).__name__,
+        "video_judge": type(video_judge).__name__,
+    }
+    tracer.flush()
+    print(f"run {run_id}  seed={seed}  -> {run_dir}")
+
+    # 0. product reference photo from the brief's URL (optional; falls back to text-to-video)
+    ref = None
+    if cfg.use_product_ref:
+        ref = await find_product_ref(brief, brief_dir / "product", tracer, refresh=cfg.refresh_product,
+                                     override=cfg.product_image)
+    tracer.doc["config"]["product_reference"] = ref.source_url if ref else None
+    print(f"0. product reference: {ref.source_url if ref else 'none (text-to-video)'}")
+
+    if cfg.from_run:
+        # 1-3 replaced: reuse an earlier run's prompts + scores (no LLM spend)
+        src = cfg.from_run
+        with tracer.step("reuse-prompts", inputs={"from_run": _rel(src), "prompt_ids": cfg.prompt_ids}) as st:
+            candidates = [PromptCandidate(**c) for c in json.loads((src / "prompts.json").read_text(encoding="utf-8"))]
+            scores = [PromptScore(**s) for s in json.loads((src / "prompt_scores.json").read_text(encoding="utf-8"))]
+            if cfg.prompt_ids:
+                by_id = {c.id: c for c in candidates}
+                missing = [i for i in cfg.prompt_ids if i not in by_id]
+                if missing:
+                    raise RuntimeError(f"prompt ids {missing} not in {src / 'prompts.json'}")
+                top = [by_id[i] for i in cfg.prompt_ids]
+            else:
+                top = [PromptCandidate(**c) for c in json.loads((src / "shortlist.json").read_text(encoding="utf-8"))]
+            score_by_id = {s.prompt_id: s for s in scores}
+            st.output(selected=[c.id for c in top])
+        for name in ("prompts.json", "prompt_scores.json"):
+            shutil.copyfile(src / name, run_dir / name)
+        _dump(run_dir / "shortlist.json", top)
+        print(f"1-3. reusing prompts from {_rel(src)}:")
+    else:
+        # 1. research insights from the scraper (optional)
+        with tracer.step("load-insights", inputs={"dir": str(cfg.insights_dir), "extra": [str(p) for p in cfg.extra_insights]}) as st:
+            insights = load_insights(brief, cfg.insights_dir, cfg.extra_insights)
+            st.output(chars=len(insights), insights=insights)
+        print(f"1. insights: {len(insights)} chars")
+
+        # 2. generate prompts
+        history = load_concept_history(brief_dir) if cfg.use_history else []
+        candidates = await generate_prompts(
+            brief, tracer, n=cfg.n_prompts, insights=insights, rng=random.Random(seed), model=cfg.llm_model,
+            product_description=ref.description if ref else "", avoid_concepts=history,
+        )
+        _dump(run_dir / "prompts.json", candidates)
+        print(f"2. generated {len(candidates)} prompts (avoiding {len(history)} earlier concepts)")
+
+        # 3. judge prompts + shortlist
+        scores = await prompt_judge.judge(brief, candidates, tracer)
+        _dump(run_dir / "prompt_scores.json", scores)
+        with tracer.step("shortlist", inputs={"top_k": cfg.top_k, "max_per_lens": cfg.max_per_lens}) as st:
+            top = shortlist(candidates, scores, cfg.top_k, cfg.max_per_lens)
+            score_by_id = {s.prompt_id: s for s in scores}
+            st.output(shortlist=[{"id": c.id, "score": score_by_id[c.id].score, "lens": c.lens, "concept": c.concept} for c in top])
+        _dump(run_dir / "shortlist.json", top)
+        save_concept_history(brief_dir, run_id, top)
+        print(f"3. judged {len(scores)}; shortlisted {len(top)}:")
+    for c in top:
+        sc = score_by_id.get(c.id)
+        print(f"   {c.id} {sc.score if sc else 0:5.2f}  {c.concept[:90]}")
+
+    # 4. cost gate, then render
+    est = estimate_cost(top, cfg.models, cfg.quality)
+    per_model = ", ".join(f"{m.key}@{m.tiers[cfg.quality]} ${sum(m.cost(c, cfg.quality) for c in top):.2f}" for m in cfg.models)
+    print(f"4. render plan: {len(top)} prompts x {len(cfg.models)} models = {len(top) * len(cfg.models)} videos, "
+          f"est ${est:.2f} ({per_model}); budget ${cfg.budget:.2f}; spent so far ${total_spent(cfg.outputs_dir):.2f}")
+    with tracer.step("cost-gate", inputs={"quality": cfg.quality, "budget_usd": cfg.budget}) as st:
+        st.output(estimated_video_usd=round(est, 2), allowed=est <= cfg.budget and not cfg.skip_video)
+    if cfg.skip_video or est > cfg.budget:
+        tracer.finish(None)
+        _record_spend(cfg.outputs_dir, run_id, brief.slug, tracer, 0.0)
+        if cfg.skip_video:
+            print("--skip-video: stopping before rendering")
+            return None
+        raise RuntimeError(f"estimated ${est:.2f} exceeds --budget ${cfg.budget:.2f}; lower -k / -m or raise --budget")
+
+    videos = await render_all(
+        top, cfg.models, run_dir / "videos", tracer, quality=cfg.quality,
+        ref_url=ref.fal_url if ref else None, concurrency=cfg.concurrency,
+    )
+    # only successful renders are billed; record before anything else can fail
+    cand_by_id = {c.id: c for c in top}
+    model_by_key = {m.key: m for m in cfg.models}
+    billed = sum(model_by_key[v.model_key].cost(cand_by_id[v.prompt_id], cfg.quality) for v in videos if v.ok)
+    _record_spend(cfg.outputs_dir, run_id, brief.slug, tracer, billed)
+    _dump(run_dir / "videos.json", videos)
+    ok = [v for v in videos if v.ok]
+    if not ok:
+        tracer.finish(None)
+        raise RuntimeError("every render failed - see traces.json")
+
+    # 5. judge videos + pick final
+    vscores = await video_judge.judge(brief, ok, {c.id: c for c in top}, score_by_id, tracer)
+    _dump(run_dir / "video_scores.json", vscores)
+    model_rank = {m.key: i for i, m in enumerate(cfg.models)}
+    by_id = {v.id: v for v in ok}
+    best = max(
+        (s for s in vscores if s.video_id in by_id),
+        key=lambda s: (s.score, -model_rank.get(by_id[s.video_id].model_key, 99)),
+    )
+    winner = by_id[best.video_id]
+    final = run_dir / "final.mp4"
+    shutil.copyfile(winner.local_path, final)
+
+    # promote to the canonical submission location outputs/<slug>/{final.mp4,traces.json}
+    canonical = brief_dir / "final.mp4"
+    shutil.copyfile(final, canonical)
+    with tracer.step("select-final", inputs={"video_id": winner.id, "score": best.score}) as st:
+        st.output(final=_rel(canonical), run_copy=_rel(final), prompt=next(c.prompt for c in top if c.id == winner.prompt_id))
+    tracer.finish(_rel(canonical))
+    shutil.copyfile(run_dir / "traces.json", brief_dir / "traces.json")
+    print(f"5. winner {winner.id} (score {best.score:.2f}) -> {canonical}")
+    return canonical
