@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from llm import SYNTH_MODEL, ask_json
+from llm import ask_json, synth_model
 
 CATEGORICAL = ["hook_type", "pacing", "format"]
 
@@ -82,7 +82,7 @@ def synthesize(analyses: list[dict], out_dir: Path, max_per_tier: int = 80) -> d
     lift = lift_table(analyses)
     prompt = SYNTH_PROMPT.format(lift=json.dumps(lift, indent=1), n_hit=len(hits), n_base=len(base),
                                  hits=json.dumps(hits, ensure_ascii=False), base=json.dumps(base, ensure_ascii=False))
-    guide = ask_json(prompt, model=SYNTH_MODEL, max_tokens=12000)
+    guide = ask_json(prompt, model=synth_model(), max_tokens=12000)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "guide.json").write_text(json.dumps(guide, indent=2, ensure_ascii=False))

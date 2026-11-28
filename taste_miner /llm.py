@@ -1,0 +1,118 @@
+"""LLM wrapper. Two backends, picked automatically from .env:
+
+  FAL_KEY            -> Claude via fal's OpenRouter endpoint (OpenAI-compatible chat API)
+  ANTHROPIC_API_KEY  -> Claude via the Anthropic API directly (`pip install anthropic`)
+
+If both are set, Anthropic is used. Override models in .env with
+TASTE_ANALYSIS_MODEL / TASTE_SYNTH_MODEL.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+import requests
+
+FAL_URL = "https://fal.run/openrouter/router/openai/v1/chat/completions"
+
+
+def backend() -> str:
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.environ.get("FAL_KEY"):
+        return "fal"
+    raise SystemExit("Set FAL_KEY or ANTHROPIC_API_KEY in taste_miner/.env")
+
+
+def _default_models() -> tuple[str, str]:
+    if backend() == "fal":
+        return "anthropic/claude-sonnet-5", "anthropic/claude-opus-5.5"
+    return "claude-sonnet-5-5", "claude-opus-5-5"
+
+
+def analysis_model() -> str:
+    return os.environ.get("TASTE_ANALYSIS_MODEL") or _default_models()[0]
+
+
+def synth_model() -> str:
+    return os.environ.get("TASTE_SYNTH_MODEL") or _default_models()[1]
+
+
+# Images are kept in a neutral form and converted for whichever backend is used.
+def image_block_from_file(path: str) -> dict:
+    return {"b64": base64.standard_b64encode(Path(path).read_bytes()).decode(), "media_type": "image/jpeg"}
+
+
+def image_block_from_url(url: str) -> dict:
+    return {"url": url}
+
+
+def _call_fal(prompt: str, images: list[dict], model: str, max_tokens: int, system: str | None,
+              image_as_string: bool = False) -> str:
+    parts = []
+    for im in images:
+        url = im.get("url") or f"data:{im['media_type']};base64,{im['b64']}"
+        parts.append({"type": "image_url", "image_url": url if image_as_string else {"url": url}})
+    parts.append({"type": "text", "text": prompt})
+    messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": parts}]
+    r = requests.post(FAL_URL, timeout=600,
+                      headers={"Authorization": f"Key {os.environ['FAL_KEY']}", "Content-Type": "application/json"},
+                      json={"model": model, "messages": messages, "max_tokens": max_tokens})
+    if r.status_code in (400, 422) and images and not image_as_string:
+        # some routes want the plain-string image_url form
+        return _call_fal(prompt, images, model, max_tokens, system, image_as_string=True)
+    if not r.ok:
+        raise RuntimeError(f"fal {r.status_code}: {r.text[:300]}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+_anthropic = None
+
+
+def _call_anthropic(prompt: str, images: list[dict], model: str, max_tokens: int, system: str | None) -> str:
+    global _anthropic
+    if _anthropic is None:
+        import anthropic
+        _anthropic = anthropic.Anthropic()
+    blocks = []
+    for im in images:
+        src = ({"type": "url", "url": im["url"]} if "url" in im
+               else {"type": "base64", "media_type": im["media_type"], "data": im["b64"]})
+        blocks.append({"type": "image", "source": src})
+    blocks.append({"type": "text", "text": prompt})
+    kwargs = dict(model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": blocks}])
+    if system:
+        kwargs["system"] = system
+    resp = _anthropic.messages.create(**kwargs)
+    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
+def ask_json(prompt: str, images: list[dict] | None = None, model: str | None = None,
+             max_tokens: int = 2000, system: str | None = None, retries: int = 3) -> dict:
+    model = model or analysis_model()
+    images = list(images or [])
+    call = _call_fal if backend() == "fal" else _call_anthropic
+    last_err = None
+    for attempt in range(retries):
+        try:
+            return parse_json(call(prompt, images, model, max_tokens, system))
+        except Exception as e:  # rate limits, unreachable image URL, malformed JSON
+            last_err = e
+            if images and "image" in str(e).lower():
+                images = []  # retry text-only
+            time.sleep(2 ** attempt)
+    raise RuntimeError(f"LLM call failed after {retries} tries: {last_err}")
+
+
+def parse_json(text: str) -> dict:
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    if fenced:
+        text = fenced.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("no JSON object in response")
+    return json.loads(text[start:end + 1])
