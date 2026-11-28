@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 from typing import Protocol
 
+from .log import say
 from . import llm
 from .trace import Tracer
 from .types import Brief, PromptCandidate, PromptScore, VideoResult, VideoScore
@@ -108,7 +109,7 @@ class RubricLLMPromptJudge:
         scores: list[PromptScore] = []
         for r in results:
             if isinstance(r, BaseException):
-                print(f"  ! judge batch failed: {r}")
+                say(f"  ! judge batch failed: {r}")
             else:
                 scores.extend(r)
         return scores
@@ -169,7 +170,7 @@ class AdPromptJudge:
                                                   guidance_path=guidance)
                 except Exception as e:
                     st.output(error=f"{type(e).__name__}: {e}", fallback="RubricLLMPromptJudge")
-                    print(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
+                    say(f"  ! ad judge failed ({type(e).__name__}: {e}); falling back to rubric judge")
                     return await RubricLLMPromptJudge().judge(brief, batch, tracer)
                 jt = json.loads((d / "out" / "judge_trace.json").read_text(encoding="utf-8"))
                 in_chars = len(jt.get("system_prompt", "")) + len(jt.get("user_prompt", ""))

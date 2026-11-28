@@ -18,6 +18,7 @@ from typing import Callable
 import fal_client
 import httpx
 
+from .log import say
 from .trace import Tracer
 from .types import PromptCandidate, VideoResult
 
@@ -322,7 +323,7 @@ async def render_all(
                 vr = VideoResult(id=f"{c.id}__{m.key}", prompt_id=c.id, model_key=m.key, endpoint="storyboard",
                                  arguments={}, ok=False, error=f"{type(e).__name__}: {e}")
             done += 1
-            print(f"  [{done}/{total}] {vr.id}: {'ok' if vr.ok else 'FAILED ' + (vr.error or '')[:160]}")
+            say(f"  [{done}/{total}] {vr.id}: {'ok' if vr.ok else 'FAILED ' + (vr.error or '')[:160]}")
             return vr
         vid = f"{c.id}__{m.key}"
         args = m.args(c, quality, ref_url)
@@ -356,7 +357,7 @@ async def render_all(
                 vr.duration_ms = int((time.monotonic() - t0) * 1000)
                 st.output(ok=vr.ok, local_path=vr.local_path, error=vr.error)
         done += 1
-        print(f"  [{done}/{total}] {vid}: {'ok' if vr.ok else 'FAILED ' + (vr.error or '')[:120]}")
+        say(f"  [{done}/{total}] {vid}: {'ok' if vr.ok else 'FAILED ' + (vr.error or '')[:120]}")
         return vr
 
     return list(await asyncio.gather(*(one(c, m) for c in candidates for m in models)))

@@ -22,6 +22,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pydantic import BaseModel
 
+from .log import say
 from . import llm
 from .trace import Tracer
 from .types import Brief, PromptCandidate
@@ -79,7 +80,7 @@ PLAN_PROMPT = """You are the finishing editor for a short video ad. The image is
 Concept: {concept}
 Video prompt: {prompt}
 Length: {duration:.1f} s. The native soundtrack already has: {audio}{dialogue_note}
-
+{plan_note}
 # Decide
 1. voiceover: ONE short spoken line, at most {max_words} words (it must fit in ~{max_vo:.1f} s and must NOT talk over the
    opening hook) that lands the idea and names the brand or product once. Match the clip's tone (deadpan clip -> dry understatement; epic clip -> confident). No claims that are not
@@ -256,6 +257,20 @@ def compose(video: Path, card: Path | None, vo: Path | None, vo_len: float, dest
             "card_from_s": round(card_t, 3)}
 
 
+def planned_vo_note(cand: PromptCandidate) -> str:
+    """The creative plan's own spoken lines (e.g. a comedy setup or button), which the ad may depend on."""
+    plan = cand.mode_plan or {}
+    keys = ("voiceover_line", "setup", "turn", "button")
+    lines = [f"  {k.replace('_', ' ')}: {plan[k]}" for k in keys if str(plan.get(k) or "").strip()]
+    if not lines:
+        return ""
+    return ("\n# The ad's creative plan (written before rendering; mode: " + (cand.mode or "?") + ")\n"
+            + "\n".join(lines) + "\n"
+            "If the plan has a voice-over line (or the joke/idea depends on a spoken line in it), USE THAT LINE as the "
+            "voiceover - shorten or merge it to fit the word limit, keeping the joke intact - instead of writing a new "
+            "one. Only write your own line if the plan has none.\n")
+
+
 async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, duration: float, st,
                       context: str = "") -> FinishPlan:
     frame_url = await fal_client.upload_file_async(last_frame)
@@ -267,6 +282,7 @@ async def plan_finish(brief: Brief, cand: PromptCandidate, last_frame: Path, dur
                        f"the voice-over will play BEFORE it, so it must not repeat or step on that line."
                        if dialogue_start(cand, duration) is not None else ""), max_vo=vo_target_s(duration), max_words=vo_max_words(duration),
         voices=", ".join(f"{k} ({v})" for k, v in VOICES.items()), positions=", ".join(POSITIONS),
+        plan_note=planned_vo_note(cand),
     )
     args = {"model": llm.DEFAULT_MODEL, "prompt": prompt, "image_urls": [frame_url], "reasoning": True, "max_tokens": 4000}
     res = await fal_client.subscribe_async(VISION, arguments=args, client_timeout=300)
@@ -327,11 +343,11 @@ async def finish(brief: Brief, cand: PromptCandidate, raw: Path, dest: Path, tra
                     render_card(plan, w, h, card)
                 timing = compose(raw, card, vo_path, vo_len, dest, vo_end_by=dialogue_start(cand, dur))
             st.output(timing=timing, finished=str(dest))
-            print(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.brand!r}/{plan.tagline!r} @ {plan.position}")
+            say(f"6. finished: VO={plan.voiceover!r} ({plan.voice}) card={plan.brand!r}/{plan.tagline!r} @ {plan.position}")
             return dest
         except Exception as e:
             if isinstance(e, subprocess.CalledProcessError) and e.stderr:
                 e = RuntimeError(f"{e.cmd[0]} failed: {str(e.stderr)[-600:]}")
             st.output(skipped=f"{type(e).__name__}: {e}")
-            print(f"6. finishing failed, keeping raw clip: {type(e).__name__}: {e}")
+            say(f"6. finishing failed, keeping raw clip: {type(e).__name__}: {e}")
             return raw

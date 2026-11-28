@@ -22,6 +22,20 @@ uv run noslop briefs/*.md --skip-video                # prompts + judging only (
 uv run noslop briefs/02-nike.md -n 30 -k 5 -m seedance-2.5,kling-v4,veo-3.1
 ```
 
+**Hidden briefs (20-minute window):** pass all of them in one command. They run in parallel, and each output line is tagged with its brief.
+
+```bash
+uv run noslop briefs/hidden-1.md briefs/hidden-2.md -k 1 -m kling-v4 --budget 4
+```
+
+A full run takes about 13 minutes:
+- storyboards: up to 2.5 min, capped by `--batch-timeout`
+- judging: about 2.3 min
+- 3 Kling shots rendered one after another: about 7.5 min
+- finishing: about 15 s
+
+Storyboard batches still running after `--batch-timeout` seconds (default 150) are dropped, but the run always waits for at least 3 batches. `--sequential` runs several briefs one after another.
+
 To re-render prompts from an earlier run without paying for new prompts:
 
 ```bash
@@ -80,6 +94,9 @@ ElevenLabs v3 (`fal-ai/elevenlabs/tts/eleven-v3`) voices the line. ffmpeg places
 ## How prompts are written (from the prompting research)
 
 - **Brief read (step 1b, cached in `outputs/<brief>/brief_read.json`)**: one LLM call works out what the product physically *does*, the facts we may use, a see-and-say moment, and the **10 obvious ideas the median AI ad would use**. Those ideas are banned in generation and shown to the judge.
+- **Shortlist**: first the best storyboard from each mode, if it scores within 1.5 points of the overall best. Then by score, with at most `--max-per-lens` storyboards from one format. The top storyboard is always included.
+- **Planned voice-over**: storyboards can plan their spoken line (`mode_plan.voiceover_line`, or the comedy setup and button). Finishing uses that line instead of writing a new one, so jokes that depend on a line keep it.
+- **Ad modes (`taste_miner/out/ad_mode.md`, by akxro)**: batches rotate through *comedy*, *hero problem-solver* and *object only*, so every run explores all three. Each batch's format is drawn from the formats its mode suggests, if one is unused and buildable. Each storyboard fills in its mode's template (`mode_plan`, saved in `prompts.json`), and the judge sees a `Mode:` line with its key fields. The shared and per-mode checks go into the judge's per-run guidance file, restated where they assume music or on-screen text, which our pipeline doesn't do.
 - **Shot spec, not prose**: the LLM fills structured fields:
   - framing and *one* camera move
   - subject (short when a product photo is attached)

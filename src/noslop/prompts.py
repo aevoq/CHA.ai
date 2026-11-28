@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import math
 import random
 from pathlib import Path
 
+from .log import say
 from . import knowledge, llm
 from .trace import Tracer
 from .types import Brief, PromptCandidate
@@ -104,7 +106,7 @@ BATCH_TEMPLATE = """# Brief
 Write {n} distinct video ads for this brief, each a storyboard of {shots_spec}, all built on this {lens_kind}:
   {lens}
 Wildcard constraint for this batch (interpret loosely): {wildcard}
-
+{mode_block}
 Within the batch, vary subject, setting, camera language, pacing and emotional tone - no two should feel alike.
 
 Return ONLY a JSON array of {n} objects. Every text field is plain English, one short sentence or phrase:
@@ -114,7 +116,7 @@ Return ONLY a JSON array of {n} objects. Every text field is plain English, one 
   "palette": the ONE palette for every shot: 3-5 named colours,
   "rationale": one sentence on why a viewer would keep watching,
   "twist": the one retellable twist or mechanic, as a viewer would tell a friend in one sentence,
-  "music_brief": "" or the score you'd want under the whole ad (feel, tempo, instruments) - added later, never in shots,
+{mode_fields}  "music_brief": "" or the score you'd want under the whole ad (feel, tempo, instruments) - added later, never in shots,
   "shots": [ one object per shot, in order, with:
     "purpose": "hook" | "proof" | "brand" | "payoff",
     "transition": "first" for shot 1, then "continue" or "cut",
@@ -134,14 +136,26 @@ Return ONLY a JSON array of {n} objects. Every text field is plain English, one 
   ]
 """
 
+BATCH_TIMEOUT_S = float(os.environ.get("NOSLOP_BATCH_TIMEOUT", "150"))  # --batch-timeout
+
 SCENE_FIELDS = ("framing", "camera_move", "subject", "action", "consequence", "context", "light", "palette",
                 "audio", "final_frame", "guard", "product_visible_s")
 PURPOSES = ("hook", "proof", "brand", "payoff")
 
 
-def storyboard_text(concept: str, shots: list[dict], twist: str = "") -> str:
+def mode_line(mode: str, plan: dict) -> str:
+    """One line for the judge: the mode and its key template fields."""
+    if not mode:
+        return ""
+    keys = knowledge.MODE_KEY_FIELDS.get(mode, ())
+    bits = [f"{k.replace('_', ' ')}: {plan[k]}" for k in keys if str(plan.get(k) or "").strip()]
+    return f"Mode: {mode}" + (" - " + "; ".join(bits) if bits else "")
+
+
+def storyboard_text(concept: str, shots: list[dict], twist: str = "", mode: str = "", mode_plan: dict | None = None) -> str:
     """The whole ad as a timed shot list - what the prompt judge reads."""
-    lines = ([f"Concept: {concept}"] if concept else []) + ([f"Twist: {twist}"] if twist else [])
+    ml = mode_line(mode, mode_plan or {})
+    lines = ([f"Concept: {concept}"] if concept else []) + ([f"Twist: {twist}"] if twist else []) + ([ml] if ml else [])
     for sh in shots:
         tag = "" if sh["transition"] == "first" else f" · {sh['transition']}"
         lines.append(f"[Shot {sh['n']} · {sh['t0']}-{sh['t1']}s · {sh['purpose']}{tag}] {sh['prompt']}")
@@ -268,6 +282,8 @@ async def generate_prompts(
     shots: int = 3,  # shots per storyboard (1 = single-shot ads)
     rng: random.Random | None = None,
     model: str | None = None,
+    batch_timeout_s: float = BATCH_TIMEOUT_S,
+    min_batches: int = 3,
 ) -> list[PromptCandidate]:
     rng = rng or random.Random()
     product_block = (
@@ -292,9 +308,26 @@ async def generate_prompts(
     formats = knowledge.load_formats()
     pool, lens_kind = ([knowledge.format_lens(f) for f in formats], "researched ad format") if formats \
         else (LENSES, "creative lens")
-    lenses = rng.sample(pool, k=min(n_batches, len(pool)))
-    while len(lenses) < n_batches:
-        lenses.append(rng.choice(pool))
+    # ad modes (taste_miner/out/ad_mode.md): rotate comedy / hero / object across batches, so every run explores all
+    # three; each batch's format is drawn from the mode's suggested formats when one is still unused
+    modes = knowledge.load_modes()
+    batch_modes: list[dict | None] = [None] * n_batches
+    if modes:
+        start = rng.randrange(len(modes))
+        batch_modes = [modes[(start + i) % len(modes)] for i in range(n_batches)]
+    if formats:
+        lenses, used = [], set()
+        for m in batch_modes:
+            hinted = [f for f in formats if m and any(f["name"].lower().startswith(h.lower()) for h in m["formats"])]
+            options = ([f for f in hinted if f["name"] not in used] or [f for f in formats if f["name"] not in used]
+                       or formats)
+            f = rng.choice(options)
+            used.add(f["name"])
+            lenses.append(knowledge.format_lens(f))
+    else:
+        lenses = rng.sample(pool, k=min(n_batches, len(pool)))
+        while len(lenses) < n_batches:
+            lenses.append(rng.choice(pool))
     guide = knowledge.craft_guide()
     system = SYSTEM + (
         "\n\n# Craft guide from our research on over-performing promo videos (moves to choose from, not a checklist)\n"
@@ -308,9 +341,20 @@ async def generate_prompts(
     async def one_batch(i: int) -> list[PromptCandidate]:
         size = min(batch_size, n - i * batch_size)
         lens, wildcard = lenses[i], rng.choice(WILDCARDS)
+        mode = batch_modes[i]
+        mode_block = (
+            f"Ad mode for this batch: {mode['title'].upper()} (from our research - every ad in this batch uses this "
+            f"mode; fill its template before writing shots, an empty or vague field means the idea isn't ready):\n"
+            f"{mode['text']}\n{knowledge.MODE_PIPELINE_NOTES}\n" if mode else "")
+        mode_fields = (
+            f'  "mode": "{mode["key"]}",\n'
+            f'  "mode_plan": the mode\'s fill-in template as an object (every field, one short phrase each; '
+            f'format_from_library = the format above; add "voiceover_line": the one '
+            f'spoken line of at most 12 words, or "" if the pictures carry it),\n' if mode else "")
         user = BATCH_TEMPLATE.format(
             brief=brief.text, brief_read_block=brief_read_block, product_block=product_block,
             insights_block=insights_block, history_block=history_block, n=size, lens=lens, lens_kind=lens_kind, wildcard=wildcard,
+            mode_block=mode_block, mode_fields=mode_fields,
             shots_spec="exactly 1 shot (one continuous ~5 s shot)" if shots == 1 else
                        f"{shots} shots of ~5 s each (~{shots * 5} s total, stitched together)",
             subject_hint=" (keep it to ~10 words: a reference photo locks the product's look)" if product_description else "",
@@ -318,7 +362,8 @@ async def generate_prompts(
         with tracer.step(
             f"generate-prompts-batch-{i + 1}",
             model=model or llm.DEFAULT_MODEL,
-            inputs={"lens": lens, "lens_kind": lens_kind, "wildcard": wildcard, "n": size, "shots": shots,
+            inputs={"mode": mode["key"] if mode else None, "lens": lens, "lens_kind": lens_kind, "wildcard": wildcard,
+                    "n": size, "shots": shots,
                     "has_insights": bool(insights), "craft_guide": bool(guide)},
             prompt=user,
         ) as st:
@@ -333,16 +378,22 @@ async def generate_prompts(
                         continue
                     sb, total = parsed
                     concept = str(item.get("concept", ""))
+                    plan = item.get("mode_plan") if isinstance(item.get("mode_plan"), dict) else {}
+                    plan = {str(k): "; ".join(map(str, v)) if isinstance(v, list) else str(v)
+                            for k, v in plan.items() if v not in (None, "", [])}
+                    mkey = mode["key"] if mode else ""
                     out.append(
                         PromptCandidate(
                             id="",  # assigned after gather
                             lens=lens,
                             concept=concept,
-                            prompt=storyboard_text(concept, sb, str(item.get("twist", ""))) if len(sb) > 1
+                            prompt=storyboard_text(concept, sb, str(item.get("twist", "")), mkey, plan) if len(sb) > 1
                             else sb[0]["prompt"],
                             scene=sb[0]["scene"],
                             shots=sb,
                             twist=str(item.get("twist", "")),
+                            mode=mkey,
+                            mode_plan=plan,
                             music_brief=str(item.get("music_brief", "")),
                             duration_s=total,
                             aspect_ratio=item.get("aspect_ratio") if item.get("aspect_ratio") in ("16:9", "9:16") else "16:9",
@@ -354,13 +405,27 @@ async def generate_prompts(
             st.output(count=len(out))
             return out
 
-    results = await asyncio.gather(*(one_batch(i) for i in range(n_batches)), return_exceptions=True)
+    # Batches run in parallel and the slowest one sets the pace (62-329 s observed). After `batch_timeout_s`, keep
+    # what has arrived and drop the stragglers - but always wait for at least `min_batches` (or all, if fewer).
+    tasks = [asyncio.create_task(one_batch(i)) for i in range(n_batches)]
+    done, pending = await asyncio.wait(tasks, timeout=batch_timeout_s)
+    need = min(min_batches, n_batches)
+    while pending and sum(1 for t in done if not t.exception()) < need:
+        more, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        done |= more
+    if pending:
+        say(f"  ! {len(pending)} prompt batch(es) still running after {batch_timeout_s:.0f} s - dropped to save time")
+        for t in pending:
+            t.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
     candidates: list[PromptCandidate] = []
-    for r in results:
-        if isinstance(r, BaseException):
-            print(f"  ! prompt batch failed: {r}")
+    for t in tasks:  # keep batch order so ids are stable
+        if t not in done:
             continue
-        candidates.extend(r)
+        if t.exception():
+            say(f"  ! prompt batch failed: {t.exception()}")
+            continue
+        candidates.extend(t.result())
     for idx, c in enumerate(candidates, 1):
         c.id = f"p{idx:02d}"
     if not candidates:
